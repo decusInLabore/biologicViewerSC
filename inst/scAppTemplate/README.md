@@ -1,79 +1,32 @@
-# Michael Lattke Astrocye App
+# Single-cell viewer app
 
-## Run App Locally
+This folder is a shiny app (golem framework) created by the R package
+[biologicViewerSC](https://github.com/decusInLabore/biologicViewerSC).
 
-When prompted to update packages, try first the 'None' option. 
+## Run it
 
-## Option A: Database Version
-```
-devtools::install_github(
-    "FrancisCrickInstitute/hc",
-    ref = "main", 
-    auth_token = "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"
-)
-```
-Once the installation is complete, run:
-
-```
-library(hc)
-
-hc::run_app()
+```r
+shiny::runApp("<this folder>")
 ```
 
+or copy the whole folder to a shiny server.
 
+## Folder contents
 
-## Working on the code of this app on your local computer
+| path | content |
+|---|---|
+| `app.R` | start script (loads the app code with `pkgload::load_all()`) |
+| `R/` | app code (modules, plotting, database access) |
+| `data/connect/db.txt` | database connection: data mode (`SQLite` / `MySQL`), table names, default gene; for MySQL also host, port and the read-only app user and password. **Keep this folder non-public on disk.** |
+| `data/appDataDb.sqlite` | SQLite version only: all data of the app |
+| `parameters/menuParameters.txt` | menu options (axes, split and colour options) |
+| `parameters/colorParameters.txt` | category colours; edit the `colSel` column (hex colours) and restart the app to change colours |
 
-### Get the present app from github
+The "Download Color Selection" button in the app exports the colours currently
+selected in the colour pickers in the format of `colorParameters.txt`.
 
-Go to github repo for this project https://github.com/FrancisCrickInstitute/hc and select the branch you'd like to work on. 
+## Requirements
 
-Get all files to your computer using the path given in the green code button like so:
-
-```
-git clone git@github.com:FrancisCrickInstitute/hc.git
-```
-
-Create a new branch for your improvement work
-
-```
-git checkout -b app_improvements
-```
-
-To render and run the app locally from the downloaded code, e.g. after you've made changes, do the following 
-```
-setwd("path/to/project/folder/hc")
-
-devtools::check()
-
-# Set options here
-options(golem.app.prod = FALSE) # TRUE = production mode, FALSE = development mode
-
-# Detach all loaded packages and clean your environment
-golem::detach_all_attached()
-# rm(list=ls(all.names = TRUE))
-
-# Document and reload your package
-golem::document_and_reload()
-
-# Run the application
-run_app()
-```
-
-To check for the name of your current github branch you can do
-```
-git branch
-```
-
-## Deploying this app on a shiny server
-To deploy this app on a shiny server, download the content of the repo using the git clone approach described above, make sure cytoscape is installed and copy the PPI folder onto the shiny server. Once all relevant R-packages are installed, the app should run. 
-
-Once you are happy with your improvements, you can push your development branch to the remote github repo by doing (inside the PPI folder)
-
-```
-git add -A
-
-git commit -m "Description of the changes you've made"
-
-git push origin [name_of_your_new_branch]
-```
+R >= 3.6 with shiny, golem, pkgload, DBI, RSQLite (SQLite version) or RMySQL
+(MySQL version), ggplot2, ggridges, colourpicker, DT, config, markdown, scales
+and dplyr.
