@@ -202,7 +202,6 @@ buildViewerApp <- function(OsC, project_id, projectPath = "./", params = NULL,
     }
     fn <- file.path(connectDir, "db.txt")
     utils::write.table(dfID, fn, row.names = FALSE, sep = "\t")
-    if (dataMode == "MySQL") Sys.chmod(fn, mode = "0640", use_umask = FALSE)
 
     timings[["total"]] <- round(proc.time()[["elapsed"]] - t_all, 2)
     bvscMessage("App created in ", appDir, " (", timings[["total"]], " s).")
