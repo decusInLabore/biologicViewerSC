@@ -290,7 +290,7 @@ mod_scFeatureView_server <- function(id){
                 if (is.null(cols)) cols <- character(0)
                 df <- data.frame(menuName = rep(input$colorBy, length(cols)), colOption = names(cols),
                                  colOptionName = gsub("_", " ", names(cols)), colSel = unname(cols),
-                                 displayOrder = seq_along(cols))
+                                 displayOrder = seq_along(cols), stringsAsFactors = FALSE)
                 utils::write.table(df, file, sep = "\t", row.names = FALSE)
             }
         )

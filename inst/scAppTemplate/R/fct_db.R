@@ -4,7 +4,8 @@
 ## One connection per R process is opened on first use and re-used by all    ##
 ## queries and sessions; it is re-opened if it was dropped (for example a    ##
 ## MySQL wait_timeout) and closed when the app stops.                        ##
-## Must stay compatible with R >= 4.1 (the shiny server runs R 4.3).         ##
+## Must stay compatible with R >= 3.6 (the Crick external shiny server runs  ##
+## R 3.6.0 with golem 0.2.1, shiny 1.7.1, DBI 1.1.0, RSQLite 2.2.0).        ##
 ###############################################################################
 
 .dbCache <- new.env(parent = emptyenv())

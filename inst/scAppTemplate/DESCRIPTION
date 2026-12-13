@@ -7,7 +7,7 @@ Description: Shiny (golem) app created by the biologicViewerSC package to
     MySQL/MariaDB database.
 License: MIT + file LICENSE
 Depends:
-    R (>= 4.1.0)
+    R (>= 3.6.0)
 Imports:
     colourpicker,
     config,
@@ -16,7 +16,7 @@ Imports:
     DT,
     ggplot2,
     ggridges,
-    golem (>= 0.3.0),
+    golem (>= 0.2.1),
     grDevices,
     htmltools,
     markdown,
@@ -24,7 +24,7 @@ Imports:
     RMySQL,
     RSQLite,
     scales,
-    shiny (>= 1.7.0),
+    shiny (>= 1.6.0),
     utils
 Suggests:
     shinycssloaders
