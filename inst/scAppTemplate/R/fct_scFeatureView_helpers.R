@@ -423,49 +423,28 @@ featureViewPlot <- function(
     }
   }
 
-  if (colorBy %in% startUpList$utilityList$nonNumCols ){
-    # Get order of colorBy
-    factorVec <- c(colVec, "Rest" = "grey")
-
+  ## categorical colours: a non-numeric colour column (decided from the data,
+  ## so it also works if the column is missing from nonNumCols)
+  isCategorical <- (colorBy %in% nonNumCols) || !is.numeric(df$Dcolor)
+  if (isCategorical){
+    df$Dcolor <- as.character(df$Dcolor)
     df$Dcolor[df$Dcolor == "" | is.na(df$Dcolor)] <- "Rest"
-
-    factorVec <- factorVec[names(factorVec) %in% names(colVec)]
-
-    if (length(factorVec) == length(unique(df[,colorBy]))){
-      df$Dcolor <- factor(df$Dcolor, levels = names(factorVec))
+    if (!is.null(colVec) && all(unique(df$Dcolor) %in% names(colVec))){
+      df$Dcolor <- factor(df$Dcolor, levels = names(colVec))
     } else {
       df$Dcolor <- factor(df$Dcolor)
     }
-
-
-
-  } else if( is.numeric( df$Dcolor ) ) {
+  } else {
     minExpr <- floor(min(df$Dcolor, na.rm = T))
-    
     if (is.null(maxExpr)){
-      maxExpr <- ceiling(max(df$Dcolor, na.rm = T))   
+      maxExpr <- ceiling(max(df$Dcolor, na.rm = T))
       if (maxExpr == 1){
         ceiling_dec <- function(x, level=1) round(x + 5*10^(-level-1), level)
-        maxExpr <- ceiling_dec(max(df$Dcolor, na.rm = T),2)   
+        maxExpr <- ceiling_dec(max(df$Dcolor, na.rm = T),2)
       }
     }
-    
-  } else {
+  }
 
-    df$Dcolor[df$Dcolor == "" | is.na(df$Dcolor)] <- "Rest"
-
-    factorVec <- factorVec[names(factorVec) %in% names(colVec)]
-
-    if (length(factorVec) == length(unique(df[,colorBy]))){
-      df$Dcolor <- factor(df$Dcolor, levels = names(factorVec))
-    } else {
-      df$Dcolor <- factor(df$Dcolor)
-    }
-
-  }     
-  
-  
-  
   ###########################################################################
   ## Determine plot logic                                                  ##
   if (is.numeric(df$x_axis)){
@@ -536,7 +515,7 @@ featureViewPlot <- function(
   
   p <- p + ggplot2::xlab(x_axis) + ggplot2::ylab(y_axis)
   
-  if (colorBy %in% nonNumCols ){
+  if (isCategorical){
     # dfCol <- unique(df[,c(colorBy, "dotColor")])
     # colVec <- dfCol$dotColor
     # names(colVec) <- as.character(dfCol[,colorBy])
@@ -554,7 +533,7 @@ featureViewPlot <- function(
       )
     }
     
-  } else if (is.numeric( df$Dcolor )){
+  } else {
     if (minExpr < 0){
       p <- p + ggplot2::scale_color_gradient2("Expr",low= lowColor, mid = midColor, high= dotcolor, midpoint = 0, limits=c(minExpr,maxExpr)
       )
