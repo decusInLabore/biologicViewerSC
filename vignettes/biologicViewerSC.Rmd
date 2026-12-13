@@ -343,7 +343,7 @@ million non-zero values; 4 cores):
 | MySQL build | 109 s | 49-69 s (depends on server load) |
 | peak memory | 13.7 GB | 1.7-2.4 GB |
 | Seurat v5 object | fails | works |
-| app update after an input change | 0.13-0.21 s | 0.02 s |
+| app update after an input change (median) | 0.13-0.21 s | 0.023-0.024 s (5-9x faster) |
 
 Version 0.2 exports only the non-zero values of the sparse matrix, writes each
 table in one transaction or bulk load, loads the cell table once per app
