@@ -2,7 +2,7 @@
 % Please edit documentation in R/presentation.functions.R
 \name{plot_prep_report}
 \alias{plot_prep_report}
-\title{plot_prep_report}
+\title{Draw one viewer panel as a ggplot (for reports)}
 \usage{
 plot_prep_report(
   df,
@@ -23,6 +23,33 @@ plot_prep_report(
   showPlotLegend = FALSE
 )
 }
+\arguments{
+\item{df}{Data of one panel (an element of \code{plot_data} from \code{\link[=createDfTempLocal]{createDfTempLocal()}}).}
+
+\item{plot_name}{Panel title.}
+
+\item{colorBy}{Colour column (\code{"lg10Expr"} for expression).}
+
+\item{dotsize}{Point size.}
+
+\item{lowColor, dotcolor}{Low and high colours of the expression gradient.}
+
+\item{x_axis, y_axis}{Axis columns.}
+
+\item{background}{\code{"grey"}, \code{"white"}, \code{"minimal"} or \code{"plain"}.}
+
+\item{maxX, minX, maxY, minY}{Axis limits.}
+
+\item{geneSel}{Gene shown.}
+
+\item{maxExpr}{Upper limit of the colour gradient.}
+
+\item{showPlotLegend}{Show the legend.}
+}
+\value{
+A ggplot object.
+}
 \description{
-plot_prep_report
+Re-creates a panel of the viewer (feature plot, violin, histogram, density
+or ridge plot) outside the app.
 }

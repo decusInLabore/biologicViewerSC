@@ -2,7 +2,7 @@
 % Please edit documentation in R/presentation.functions.R
 \name{createPowerpointPresentation}
 \alias{createPowerpointPresentation}
-\title{createPowerpointPresentation}
+\title{Create a PowerPoint presentation from viewer bookmarks}
 \usage{
 createPowerpointPresentation(
   slideList,
@@ -10,10 +10,19 @@ createPowerpointPresentation(
 )
 }
 \arguments{
-\item{slideList}{A slide list}
+\item{slideList}{Named list (names = slide titles); each element is a list
+with \code{figureLink} (bookmark URL), \code{appParameterFile} (path to the app's
+\code{db.txt}) and \code{pathToAppColorParameters} (path to its \code{colorParameters.txt}).}
 
-\item{outputfile}{Specifies a powerpoint output file. Default is singleCell.powerpoint.presentation.pptx}
+\item{outputfile}{Output \code{.pptx} file.}
+}
+\value{
+Invisibly, the output file name.
 }
 \description{
-createPowerpointPresentation
+Makes one slide per element of \code{slideList}; each slide shows the figure
+of a viewer bookmark link, re-created from the viewer's database.
+}
+\seealso{
+An example script: \code{system.file("extdata", "create.Hpoly.Ifng.presentation.Rmd", package = "biologicViewerSC")}.
 }

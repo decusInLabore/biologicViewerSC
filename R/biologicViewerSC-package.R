@@ -18,3 +18,6 @@
     list(shiny::runApp, golem::get_golem_options, pkgload::load_all, config::get,
          DT::datatable, colourpicker::colourInput, markdown::markdownToHTML, htmltools::tags)
 }
+
+## column names used inside ggplot2::aes() in plot_prep_report()
+utils::globalVariables(c("Dcolor", "..density..", "x_axis", "y_axis"))

@@ -2,20 +2,22 @@
 % Please edit documentation in R/presentation.functions.R
 \name{createDfCoordLocal}
 \alias{createDfCoordLocal}
-\title{createDfExprSelReport}
+\title{Read the cell table of a viewer database (for reports)}
 \usage{
 createDfCoordLocal(dfID, dfColOptions = NULL, input = NULL)
 }
 \arguments{
-\item{dfID}{An ID data frame}
+\item{dfID}{One row of a viewer connection file (\code{data/connect/db.txt}):
+\code{dataMode}, \code{db}, \code{coordTb} and, for MySQL, \code{url}, \code{id}, \code{id2}.}
 
-\item{dfColOptions}{A color options table}
+\item{dfColOptions}{Colour table (\code{parameters/colorParameters.txt}).}
 
-\item{input}{An input object}
+\item{input}{Input list from \code{\link[=createInputListFromLink]{createInputListFromLink()}}.}
 }
 \value{
-dfCoordSel
+Data frame with one row per cell.
 }
 \description{
-createDfExprSelReport
+Reads the coordinate / meta data table of a viewer, as described by its
+connection file, and adds the colour columns from the colour options.
 }

@@ -2,16 +2,23 @@
 % Please edit documentation in R/presentation.functions.R
 \name{createInputListFromLink}
 \alias{createInputListFromLink}
-\title{createInputListFromLink}
+\title{Turn a bookmark link of the viewer into an input list}
 \usage{
 createInputListFromLink(figureLink = NULL)
 }
 \arguments{
-\item{figureLink}{A figure link from the app}
+\item{figureLink}{Bookmark URL from the viewer.}
 }
 \value{
-input
+A named list of input values.
 }
 \description{
-createInputListFromLink
+The viewer's bookmark button creates a URL that stores all inputs
+(\verb{?_inputs_&gene="CD3E"&x_axis="UMAP_1"...}). This function parses that
+URL into a list like shiny's \code{input}, so the same figure can be re-created
+outside the app, for example for slides (\code{\link[=createPowerpointPresentation]{createPowerpointPresentation()}}).
+}
+\examples{
+createInputListFromLink(
+  "https://server/app/?_inputs_&gene=\%22CD3E\%22&x_axis=\%22UMAP_1\%22&showPlotLegend=true")
 }

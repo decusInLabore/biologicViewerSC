@@ -1,21 +1,25 @@
 ###############################################################################
 ## Function createDfTempLocal                                                ##
 
-#' @title createInputListFromLink
+#' Turn a bookmark link of the viewer into an input list
 #'
+#' The viewer's bookmark button creates a URL that stores all inputs
+#' (`?_inputs_&gene="CD3E"&x_axis="UMAP_1"...`). This function parses that
+#' URL into a list like shiny's `input`, so the same figure can be re-created
+#' outside the app, for example for slides ([createPowerpointPresentation()]).
 #'
-#' @param figureLink A figure link from the app
-#' @import dplyr
-#' @return input
+#' @param figureLink Bookmark URL from the viewer.
+#' @return A named list of input values.
 #' @export
-
+#' @examples
+#' createInputListFromLink(
+#'   "https://server/app/?_inputs_&gene=%22CD3E%22&x_axis=%22UMAP_1%22&showPlotLegend=true")
 createInputListFromLink <- function(
     figureLink = NULL
 ){
     ## Create input list from link ##
-    library(dplyr)
     figureLink <- gsub("%22", "", figureLink)
-    figureLink <- figureLink %>% URLdecode() 
+    figureLink <- utils::URLdecode(figureLink) 
     inputList <- unlist(strsplit(figureLink, "\\?_inputs_&"))[2]
     inputList <- strsplit(inputList, "&")
     listNames <- sapply(
@@ -45,19 +49,17 @@ createInputListFromLink <- function(
 ###############################################################################
 ## Function createDfTempLocal                                                ##
 
-#' @title createDfExprSelReport
+#' Read the cell table of a viewer database (for reports)
 #'
+#' Reads the coordinate / meta data table of a viewer, as described by its
+#' connection file, and adds the colour columns from the colour options.
 #'
-#' @param dfID An ID data frame
-#' @param input An input object
-#' @param dfColOptions A color options table 
-
-#' @import DBI
-#' @import RSQLite
-#' @import RMySQL
-#' @return dfCoordSel
+#' @param dfID One row of a viewer connection file (`data/connect/db.txt`):
+#'   `dataMode`, `db`, `coordTb` and, for MySQL, `url`, `id`, `id2`.
+#' @param dfColOptions Colour table (`parameters/colorParameters.txt`).
+#' @param input Input list from [createInputListFromLink()].
+#' @return Data frame with one row per cell.
 #' @export
-
 createDfCoordLocal <- function(dfID, dfColOptions = NULL, input = NULL){
     oldw <- getOption("warn")
     options(warn = -1)
@@ -102,8 +104,8 @@ createDfCoordLocal <- function(dfID, dfColOptions = NULL, input = NULL){
         dfPlotCols <- dfColOptions[dfColOptions$menuName == input$colorBy, c("colOption", "colSel")]
         
         if (nrow(dfPlotCols) > 0){
-            checkDLvec <- sort(na.omit(as.vector(unique(dfCoordSel[,input$colorBy]))))
-            checkColvec <- sort(na.omit(unique(dfPlotCols$colOption)))
+            checkDLvec <- sort(stats::na.omit(as.vector(unique(dfCoordSel[,input$colorBy]))))
+            checkColvec <- sort(stats::na.omit(unique(dfPlotCols$colOption)))
             if (identical(checkDLvec, checkColvec)){
                 dfAddCol <- unique(dfPlotCols)
                 names(dfAddCol) <- gsub("colOption", input$colorBy, names(dfAddCol))
@@ -161,18 +163,14 @@ createDfCoordLocal <- function(dfID, dfColOptions = NULL, input = NULL){
 ###############################################################################
 ## Function createDfTempLocal                                                ##
 
-#' @title dfColorTableReport
+#' Colour table for a report figure
 #'
-#'
-#' @param dfMeta A meta data table
-#' @param input An input object
-#' @param dfColOptions A color options table
-
-#' @import dplyr
-#' @return dfDL
+#' @param dfMeta Cell table from [createDfCoordLocal()].
+#' @param input Input list from [createInputListFromLink()].
+#' @param dfColOptions Colour table (`parameters/colorParameters.txt`).
+#' @return Data frame with the categories of `input$colorBy` and their colours
+#'   (`dotColor`).
 #' @export
-
-
 dfColorTableReport <- function(dfMeta, input, dfColOptions = NULL){
     dfDL <- dfMeta
     dfDL$dotColor <- NULL
@@ -188,8 +186,8 @@ dfColorTableReport <- function(dfMeta, input, dfColOptions = NULL){
         dfPlotCols <- dfColOptions[dfColOptions$menuName == input$colorBy, c("colOption", "colSel")]
         
         if (nrow(dfPlotCols) > 0){
-            checkDLvec <- sort(na.omit(as.vector(unique(dfDL[,input$colorBy]))))
-            checkColvec <- sort(na.omit(unique(dfPlotCols$colOption)))
+            checkDLvec <- sort(stats::na.omit(as.vector(unique(dfDL[,input$colorBy]))))
+            checkColvec <- sort(stats::na.omit(unique(dfPlotCols$colOption)))
             if (identical(checkDLvec, checkColvec)){
                 dfAddCol <- unique(dfPlotCols)
                 names(dfAddCol) <- gsub("colOption", input$colorBy, names(dfAddCol))
@@ -249,19 +247,12 @@ dfColorTableReport <- function(dfMeta, input, dfColOptions = NULL){
 ###############################################################################
 ## Function createDfTempLocal                                                ##
 
-#' @title createDfExprSelReport
+#' Expression values of the selected gene (for reports)
 #'
-#'
-#' @param dfID An ID data frame
-#' @param input An input object
-
-#' @import DBI
-#' @import RSQLite
-#' @import RMySQL
-#' @return dfExprSel
+#' @param dfID One row of a viewer connection file (`data/connect/db.txt`).
+#' @param input Input list from [createInputListFromLink()]; `input$gene` is used.
+#' @return Data frame with columns `gene`, `cellID` and `lg10Expr`.
 #' @export
-
-
 createDfExprSelReport <- function(dfID, input){
     oldw <- getOption("warn")
     options(warn = -1)
@@ -287,7 +278,7 @@ createDfExprSelReport <- function(dfID, input){
     }
     
     if ( is.null(input$gene) | input$gene == "" ){
-        query <- paste0("SELECT * FROM ",dfID$exprTb," WHERE gene = '",keyList$geneDefault,"'" )  
+        query <- paste0("SELECT * FROM ",dfID$exprTb," WHERE gene = '",dfID$default,"'" )  
     } else {
         query <- paste0("SELECT * FROM ",dfID$exprTb," WHERE gene = '",input$gene,"'" )
     }
@@ -313,15 +304,15 @@ createDfExprSelReport <- function(dfID, input){
 ###############################################################################
 ## Function createDfTempLocal                                                ##
 
-#' @title createDfTempLocal
+#' Combine cell table and expression values for report figures
 #'
-#'
-#' @param dfMeta A Metadata table
-#' @param dfExpr An expression value table
-#' @param dfExpr A color table
-#' @import dplyr
+#' @param dfMeta Cell table from [createDfCoordLocal()].
+#' @param dfExpr Expression values from [createDfExprSelReport()].
+#' @param input Input list from [createInputListFromLink()].
+#' @param dfColorTable Colour table from [dfColorTableReport()].
+#' @return List with `dfTemp` (all cells), `plot_data` (one data frame per
+#'   panel), `plot_data_names`, `dimVec` (axis limits) and `maxExpr`.
 #' @export
-
 createDfTempLocal <- function(dfMeta, dfExpr, input, dfColorTable = NULL){
     
     dfTemp <- dplyr::full_join(
@@ -501,13 +492,24 @@ createDfTempLocal <- function(dfMeta, dfExpr, input, dfColorTable = NULL){
 ###############################################################################
 ## Helper function
 
-#' @title plot_prep_report
+#' Draw one viewer panel as a ggplot (for reports)
 #'
+#' Re-creates a panel of the viewer (feature plot, violin, histogram, density
+#' or ridge plot) outside the app.
 #'
-#' @import dplyr
-#' @import ggplot2
+#' @param df Data of one panel (an element of `plot_data` from [createDfTempLocal()]).
+#' @param plot_name Panel title.
+#' @param colorBy Colour column (`"lg10Expr"` for expression).
+#' @param dotsize Point size.
+#' @param lowColor,dotcolor Low and high colours of the expression gradient.
+#' @param x_axis,y_axis Axis columns.
+#' @param background `"grey"`, `"white"`, `"minimal"` or `"plain"`.
+#' @param maxX,minX,maxY,minY Axis limits.
+#' @param geneSel Gene shown.
+#' @param maxExpr Upper limit of the colour gradient.
+#' @param showPlotLegend Show the legend.
+#' @return A ggplot object.
 #' @export
-#' 
 plot_prep_report <- function(
     #input,
     #output,
@@ -550,7 +552,7 @@ plot_prep_report <- function(
     nCellsTotal <- nrow(df)
     nExpr <- nrow(df[df$gene != 0,])
     percExpr <- 100*round(nrow(df[df$gene != 0,])/nCellsTotal, 3)
-    qGene <- unique(na.omit(df$gene))
+    qGene <- unique(stats::na.omit(df$gene))
     qGene <- qGene[qGene != 0]
     
     baseCols <- names(df)[!(names(df) %in% c("row_names", "cellID"))]
@@ -725,15 +727,13 @@ plot_prep_report <- function(
 ###############################################################################
 ## Function createAppPlotList                                                ##
 
-#' @title createAppPlotList
+#' Re-create the figure of a viewer bookmark
 #'
-#'
-#' @param input An input list
-#' @param dfID A project parameter data frame
-#' @param dfColOptions A color options data frame
-#' @return gg plot list
+#' @param input Input list from [createInputListFromLink()].
+#' @param dfID Viewer connection file (`data/connect/db.txt`) as a data frame.
+#' @param dfColOptions Colour table (`parameters/colorParameters.txt`).
+#' @return A list of ggplot objects, one per panel.
 #' @export
-
 createAppPlotList <- function(
     input = "inputList",
     dfID = NULL,
@@ -806,15 +806,18 @@ createAppPlotList <- function(
 ###############################################################################
 ## Function createPowerpointPresentation                                     ##
 
-#' @title createPowerpointPresentation
+#' Create a PowerPoint presentation from viewer bookmarks
 #'
+#' Makes one slide per element of `slideList`; each slide shows the figure
+#' of a viewer bookmark link, re-created from the viewer's database.
 #'
-#' @param slideList A slide list
-#' @param outputfile Specifies a powerpoint output file. Default is singleCell.powerpoint.presentation.pptx
-#' @import officer
-#' @import cowplot
+#' @param slideList Named list (names = slide titles); each element is a list
+#'   with `figureLink` (bookmark URL), `appParameterFile` (path to the app's
+#'   `db.txt`) and `pathToAppColorParameters` (path to its `colorParameters.txt`).
+#' @param outputfile Output `.pptx` file.
+#' @return Invisibly, the output file name.
+#' @seealso An example script: `system.file("extdata", "create.Hpoly.Ifng.presentation.Rmd", package = "biologicViewerSC")`.
 #' @export
-
 createPowerpointPresentation <- function(
     slideList, 
     outputfile="singleCell.powerpoint.presentation.pptx"
@@ -832,13 +835,13 @@ createPowerpointPresentation <- function(
         
         input <- createInputListFromLink(figureLink = figureLink)
         
-        dfID <- read.delim(
+        dfID <- utils::read.delim(
             appParameterFile,
             stringsAsFactors = F, 
             sep = "\t"
         )
         
-        dfColOptions <- read.delim(
+        dfColOptions <- utils::read.delim(
             pathToAppColorParameters,
             header = T,
             sep = "\t"

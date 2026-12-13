@@ -2,20 +2,21 @@
 % Please edit documentation in R/presentation.functions.R
 \name{dfColorTableReport}
 \alias{dfColorTableReport}
-\title{dfColorTableReport}
+\title{Colour table for a report figure}
 \usage{
 dfColorTableReport(dfMeta, input, dfColOptions = NULL)
 }
 \arguments{
-\item{dfMeta}{A meta data table}
+\item{dfMeta}{Cell table from \code{\link[=createDfCoordLocal]{createDfCoordLocal()}}.}
 
-\item{input}{An input object}
+\item{input}{Input list from \code{\link[=createInputListFromLink]{createInputListFromLink()}}.}
 
-\item{dfColOptions}{A color options table}
+\item{dfColOptions}{Colour table (\code{parameters/colorParameters.txt}).}
 }
 \value{
-dfDL
+Data frame with the categories of \code{input$colorBy} and their colours
+(\code{dotColor}).
 }
 \description{
-dfColorTableReport
+Colour table for a report figure
 }

@@ -4,31 +4,37 @@
 
 ## Indexing of gene name column
 # CREATE INDEX idx_mgi_symbol ON p268_rna_seq_table(mgi_symbol)
-#' @title upload.datatable.to.database
-#'
-#' @param host URL or IP address of the database server. NULL if mode is SQLite
-#' @param user database user name. Needs privileges for INSERT, DELETE, DROP and SELECT
-#' @param password database password
-#' @param prim.data.db primary database name
-#' @param dbTableName Name of the database table to upload
-#' @param df.data data.frame to upload to the database
-#' @param db.col.parameter.list This list specifies the category for a database column. This ideally is filled using the function inferDbColumns(dbTableName)
-#' @param increment = 5000,
-#' @param new.table = FALSE,
-#' @param first.row.name.index = 1,
-#' @param startOnlyWithConnectionCount1 = FALSE,
-#' @param cols2Index = NULL,
-#' @param mode = "MySQL"
-#'
-#' @description mode options: SQLite, MySQL
-#' @keywords MySQL SQLite Upload Database
-#' @import RMySQL RSQLite DBI
-#' @export
-#'
-#'
 
 # 2021-08-1 Added sqlite options #
 
+#' Upload a data frame to a SQLite or MySQL/MariaDB table (legacy)
+#'
+#' Writes `df.data` in chunks of `increment` rows into `dbTableName`, sets the
+#' MySQL column types given in `db.col.parameter.list` and creates indices.
+#' Kept for scripts written for earlier versions; the viewer builder now uses
+#' a faster single-transaction / `LOAD DATA` writer (see [buildViewerApp()]).
+#'
+#' @param host,port,user,password MySQL/MariaDB connection (ignored for SQLite).
+#' @param prim.data.db Database name (MySQL) or SQLite file path.
+#' @param dbTableName Table name.
+#' @param df.data Data frame to upload.
+#' @param db.col.parameter.list Named list: names are MySQL column type
+#'   definitions, values are regular expressions of the columns that get that
+#'   type (see [inferDBcategories()]).
+#' @param increment Rows per chunk.
+#' @param new.table If `TRUE`, an existing table is replaced.
+#' @param first.row.name.index Start value of the `row_names` column.
+#' @param startOnlyWithConnectionCount1 Wait until no other connections of the
+#'   user are open (MySQL only).
+#' @param cols2Index Columns to index.
+#' @param indexName Optional index names.
+#' @param mode `"MySQL"` or `"SQLite"`.
+#' @param addRowNamesColumn Add a `row_names` column.
+#'
+#' @return Called for its side effect (the table is written); returns `NULL`
+#'   invisibly.
+#' @seealso [buildViewerApp()], [inferDBcategories()]
+#' @export
 upload.datatable.to.database <- function(
     host = NULL,
     port = 6008,
@@ -398,7 +404,7 @@ upload.datatable.to.database <- function(
             ),
             user = user,
             password = password,
-            dbname = dbname,
+            dbname = prim.data.db,
             host = host,
             port = port
         )
@@ -421,7 +427,7 @@ upload.datatable.to.database <- function(
             ),
             user = user,
             password = password,
-            dbname = dbname,
+            dbname = prim.data.db,
             host = host,
             port = port
         )
@@ -468,7 +474,7 @@ upload.datatable.to.database <- function(
                     cmd.string = alteration.string,
                     user = user,
                     password = password,
-                    dbname = dbname,
+                    dbname = prim.data.db,
                     host = host,
                     port = port
                 )
@@ -585,16 +591,24 @@ upload.datatable.to.database <- function(
 ## End of function                                                           ##
 ###############################################################################
 
-#' @title inferDBcategories
-#'
-#' @description Method description
-#' @param agree TBD
-#' @keywords TBD
-#' @export
-#'
 ###############################################################################
 ## Function inferDBcategories                                                ##
 
+#' Infer MySQL column types for a data frame
+#'
+#' Chooses a MySQL column type for every column of `dfData`: `INT`/`BIGINT` for
+#' integers, `DECIMAL` (precision from the largest absolute value) or `DOUBLE`
+#' for other numbers, and `VARCHAR(10..255)`/`TEXT` (from the longest value)
+#' for text. The result is the `db.col.parameter.list` argument of
+#' [upload.datatable.to.database()].
+#'
+#' @param dfData A data frame.
+#' @return A named list: names are MySQL type definitions, values are
+#'   regular expressions (`^column$`) of the columns with that type. A
+#'   `row_names` column is always included as `BIGINT`.
+#' @export
+#' @examples
+#' inferDBcategories(data.frame(gene = c("CD3E", "MS4A1"), lg10Expr = c(1.5, 2.25)))
 inferDBcategories <- function(
     dfData
 ){
@@ -667,26 +681,40 @@ inferDBcategories <- function(
 ###############################################################################
 ## Create user and assign privileges                                         ##
 
-#' @title assignDbUsersAndPrivileges
-#'
-#' @description This function allows you to express your love for the superior furry animal.
-#' @param agree Do you agree dogs are the best pet? Defaults to TRUE.
-#' @keywords database utils
-#' @export
-#' @import DBI RMySQL
-#' @import methods
 
 # Maximum length for maria db username is 16 #
 
+#' Create a read-only MySQL user for a viewer app (legacy)
+#'
+#' Creates (or re-creates) a MySQL/MariaDB user for every host pattern in
+#' `domains`, grants it `SELECT` on the app's tables and writes the connection
+#' file `db.txt` into `accessFilePath`. If `db.txt` already exists, its user
+#' and password are re-used. New builds use [buildViewerApp()], which does
+#' this automatically.
+#'
+#' @param accessFilePath Folder for `db.txt` (the app's `data/connect/`).
+#' @param hostDbUrl,port Database server and port.
+#' @param appUserName User name for the app (at most 15 characters are used).
+#' @param geneDefault Default gene written to `db.txt`.
+#' @param domains Host patterns from which the app may connect.
+#' @param dbname Database (schema) name.
+#' @param tables Named vector of the app's tables (`coordTb`, `exprTb`, `geneTb`).
+#' @param recreateProjectUser Kept for backward compatibility.
+#' @param dbAdminUser,dbAdminPwd Account with `CREATE USER` and `GRANT` rights.
+#' @param dataMode Written to `db.txt`.
+#'
+#' @return Called for its side effects; returns `NULL` invisibly.
+#' @seealso [buildViewerApp()]
+#' @export
 assignDbUsersAndPrivileges <- function(
-    accessFilePath = shinyDataPath,
+    accessFilePath,
     hostDbUrl = "10.27.241.82",
     port = 6008,
-    appUserName = substr(paste0(project_id, "_aUser"), 1, 15),
+    appUserName,
     geneDefault = NULL,
     domains = c("shiny-bioinformatics.crick.ac.uk", "10.%"),
     dbname = "prim.data.db",
-    tables = c("coordTb" = PCAdbTableName,"exprTb" = expDbTable,"geneTb" = geneTb),
+    tables,
     recreateProjectUser = TRUE,
     dbAdminUser = "boeings",
     dbAdminPwd = "db.pwd",
@@ -709,8 +737,7 @@ assignDbUsersAndPrivileges <- function(
         resOut = FALSE,
         geneDefault = NULL
     ){
-        library(RMySQL)
-        dbDB <- dbConnect(
+        dbDB <- DBI::dbConnect(
             drv = RMySQL::MySQL(),
             user = user,
             password = password,
@@ -733,7 +760,7 @@ assignDbUsersAndPrivileges <- function(
     
     
     if (file.exists(paste0(accessFilePath, "db.txt"))){
-        df <- read.delim(paste0(accessFilePath, "db.txt"), header = T, sep="\t", stringsAsFactors = F)
+        df <- utils::read.delim(paste0(accessFilePath, "db.txt"), header = T, sep="\t", stringsAsFactors = F)
         sPwd <- as.vector(df$id2)
         sUser <- as.vector(df$id)
     } else {
@@ -816,7 +843,7 @@ assignDbUsersAndPrivileges <- function(
             dir.create(accessFilePath, recursive = T)
         }
         
-        write.table(dfID, paste0(accessFilePath, "db.txt"), row.names = F, sep="\t")
+        utils::write.table(dfID, paste0(accessFilePath, "db.txt"), row.names = F, sep="\t")
         ## Done making password file
     }
     
@@ -853,21 +880,19 @@ assignDbUsersAndPrivileges <- function(
 ###############################################################################
 ## Kill connections                                                          ##
 
-
-#' @title A method
+#' Close all open RMySQL connections of this R session
 #'
-#' @description Method description
-#' @param agree TBD
-#' @keywords TBD
+#' Disconnects every connection of the RMySQL driver. Useful after an
+#' interrupted upload left connections open. Note that this also closes
+#' connections opened by other code in the same session.
+#'
+#' @return Invisibly, `NULL`.
 #' @export
-#'
-#'
 killDbConnections <- function () {
-    library(RMySQL)
-    all_cons <- dbListConnections(MySQL())
+    all_cons <- DBI::dbListConnections(RMySQL::MySQL())
     print(all_cons)
     for(con in all_cons)
-        res <- dbDisconnect(con)
+        res <- DBI::dbDisconnect(con)
     #print(paste(length(all_cons), " connections killed."))
 }
 ##                                                                           ##
@@ -876,16 +901,26 @@ killDbConnections <- function () {
 ###############################################################################
 ## Upload datatable infile                                                   ##
 
-#' @title uploadDbTablInfile
+#' Upload an expression table to MySQL with LOAD DATA LOCAL INFILE (legacy)
 #'
-#' @description This function allows you to express your love for the superior furry animal.
-#' @param agree Do you agree dogs are the best pet? Defaults to TRUE.
-#' @keywords dogs
+#' Writes `df.data` (columns `gene`, `cellID`, `lg10Expr`) to a temporary CSV
+#' file and loads it into `dbTableName` with `LOAD DATA LOCAL INFILE`, then
+#' indexes the `gene` column. The server must allow `local_infile`. New builds
+#' use [buildViewerApp()].
+#'
+#' @param host,port,user,password MySQL/MariaDB connection.
+#' @param prim.data.db Database (schema) name.
+#' @param dbTableName Table name.
+#' @param df.data Data frame with columns `gene`, `cellID`, `lg10Expr`.
+#' @param db.col.parameter.list Kept for backward compatibility (the table
+#'   layout is fixed).
+#' @param new.table Kept for backward compatibility (the table is replaced).
+#' @param cols2Index,indexName Kept for backward compatibility (`gene` is indexed).
+#' @param mode Must be `"MySQL"`.
+#' @param tempFileName Temporary CSV file.
+#'
+#' @return Called for its side effect; returns `NULL` invisibly.
 #' @export
-#' @import DBI RMySQL
-#' @import methods
-
-
 uploadDbTableInfile <- function(
     host = NULL,
     port = 6008,
@@ -922,8 +957,7 @@ uploadDbTableInfile <- function(
         #existingAccessFileName = existingAccessFileName
         resOut = FALSE
     ){
-        library(RMySQL)
-        dbDB <- dbConnect(
+        dbDB <- DBI::dbConnect(
             drv = RMySQL::MySQL(),
             user = user,
             password = password,

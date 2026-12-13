@@ -2,20 +2,20 @@
 % Please edit documentation in R/presentation.functions.R
 \name{createAppPlotList}
 \alias{createAppPlotList}
-\title{createAppPlotList}
+\title{Re-create the figure of a viewer bookmark}
 \usage{
 createAppPlotList(input = "inputList", dfID = NULL, dfColOptions = NULL)
 }
 \arguments{
-\item{input}{An input list}
+\item{input}{Input list from \code{\link[=createInputListFromLink]{createInputListFromLink()}}.}
 
-\item{dfID}{A project parameter data frame}
+\item{dfID}{Viewer connection file (\code{data/connect/db.txt}) as a data frame.}
 
-\item{dfColOptions}{A color options data frame}
+\item{dfColOptions}{Colour table (\code{parameters/colorParameters.txt}).}
 }
 \value{
-gg plot list
+A list of ggplot objects, one per panel.
 }
 \description{
-createAppPlotList
+Re-create the figure of a viewer bookmark
 }

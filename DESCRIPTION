@@ -23,6 +23,7 @@ Imports:
     dplyr,
     DT,
     ggplot2,
+    ggridges,
     golem,
     grDevices,
     htmltools,
@@ -31,7 +32,6 @@ Imports:
     methods,
     officer,
     pkgload,
-    purrr,
     RMySQL,
     RSQLite,
     scales,
@@ -39,8 +39,6 @@ Imports:
     SeuratObject (>= 5.0.0),
     shiny,
     stats,
-    tibble,
-    tidyr,
     utils
 Suggests:
     knitr,

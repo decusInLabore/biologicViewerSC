@@ -2,14 +2,15 @@
 % Please edit documentation in R/database.functions.R
 \name{killDbConnections}
 \alias{killDbConnections}
-\title{A method}
+\title{Close all open RMySQL connections of this R session}
 \usage{
 killDbConnections()
 }
-\arguments{
-\item{agree}{TBD}
+\value{
+Invisibly, \code{NULL}.
 }
 \description{
-Method description
+Disconnects every connection of the RMySQL driver. Useful after an
+interrupted upload left connections open. Note that this also closes
+connections opened by other code in the same session.
 }
-\keyword{TBD}

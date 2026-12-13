@@ -2,14 +2,25 @@
 % Please edit documentation in R/database.functions.R
 \name{inferDBcategories}
 \alias{inferDBcategories}
-\title{inferDBcategories}
+\title{Infer MySQL column types for a data frame}
 \usage{
 inferDBcategories(dfData)
 }
 \arguments{
-\item{agree}{TBD}
+\item{dfData}{A data frame.}
+}
+\value{
+A named list: names are MySQL type definitions, values are
+regular expressions (\verb{^column$}) of the columns with that type. A
+\code{row_names} column is always included as \code{BIGINT}.
 }
 \description{
-Method description
+Chooses a MySQL column type for every column of \code{dfData}: \code{INT}/\code{BIGINT} for
+integers, \code{DECIMAL} (precision from the largest absolute value) or \code{DOUBLE}
+for other numbers, and \verb{VARCHAR(10..255)}/\code{TEXT} (from the longest value)
+for text. The result is the \code{db.col.parameter.list} argument of
+\code{\link[=upload.datatable.to.database]{upload.datatable.to.database()}}.
 }
-\keyword{TBD}
+\examples{
+inferDBcategories(data.frame(gene = c("CD3E", "MS4A1"), lg10Expr = c(1.5, 2.25)))
+}

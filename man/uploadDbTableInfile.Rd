@@ -2,7 +2,7 @@
 % Please edit documentation in R/database.functions.R
 \name{uploadDbTableInfile}
 \alias{uploadDbTableInfile}
-\title{uploadDbTablInfile}
+\title{Upload an expression table to MySQL with LOAD DATA LOCAL INFILE (legacy)}
 \usage{
 uploadDbTableInfile(
   host = NULL,
@@ -34,9 +34,31 @@ uploadDbTableInfile(
 )
 }
 \arguments{
-\item{agree}{Do you agree dogs are the best pet? Defaults to TRUE.}
+\item{host, port, user, password}{MySQL/MariaDB connection.}
+
+\item{prim.data.db}{Database (schema) name.}
+
+\item{dbTableName}{Table name.}
+
+\item{df.data}{Data frame with columns \code{gene}, \code{cellID}, \code{lg10Expr}.}
+
+\item{db.col.parameter.list}{Kept for backward compatibility (the table
+layout is fixed).}
+
+\item{new.table}{Kept for backward compatibility (the table is replaced).}
+
+\item{cols2Index, indexName}{Kept for backward compatibility (\code{gene} is indexed).}
+
+\item{mode}{Must be \code{"MySQL"}.}
+
+\item{tempFileName}{Temporary CSV file.}
+}
+\value{
+Called for its side effect; returns \code{NULL} invisibly.
 }
 \description{
-This function allows you to express your love for the superior furry animal.
+Writes \code{df.data} (columns \code{gene}, \code{cellID}, \code{lg10Expr}) to a temporary CSV
+file and loads it into \code{dbTableName} with \verb{LOAD DATA LOCAL INFILE}, then
+indexes the \code{gene} column. The server must allow \code{local_infile}. New builds
+use \code{\link[=buildViewerApp]{buildViewerApp()}}.
 }
-\keyword{dogs}

@@ -5,7 +5,7 @@
 \alias{crickGroupBase}
 \title{Crick base palette for categories}
 \format{
-An object of class \code{character} of length 6.
+A character vector of 6 hex colours.
 }
 \usage{
 crickGroupBase

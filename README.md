@@ -1,240 +1,146 @@
-# Create an Interactive Single-cell App Based on a Seurat single-cell Object
+# biologicViewerSC
 
-This R-package will create a shiny viewer for your (Seurat-) single-cell RNA-Sequencing dataset. 
-As input we need only your Seurat object. The app can be used in two modes: as a 'local' version that stores all required data in files locally, or as a 'remote database' version, that relies on a MySQL/MariaDB database. This database can be on your local machine as well as hosted on a remote server. Using the local version wil be easier in terms of setup, the database version has significant performance advantages particularly when it comes to larger datasets. Both versions of the app can be readily deployed on a shiny server. 
+Create an interactive shiny viewer for a single-cell RNA-seq dataset from a
+**Seurat object** (Seurat v3, v4 or v5) or an **AnnData (.h5ad)** file.
 
-You will get a local Shiny app, that can be used locally or copied onto a shiny server. If you need help with the database setup or the shiny server at the Crick, please do get in touch with the Software development team, the database team or email me (stefan.boeing@crick.ac.uk).
+The viewer is a [golem](https://thinkr-open.github.io/golem/) shiny app with
+feature plots, violin, ridge, density and bar plots, split and coloured by any
+meta data column, free colour choice, PDF download and bookmarkable states. It
+comes in two versions:
 
-## Example App Neuroblastoma (comparison single-cell / single-nuclei Workflow)
-In the section below you will be able to create a single-cell data viewer using your own Seurat single-cell object. As an example you can review a comparison of a single-cell and single-nuclei workflow on a Neuroblastoma sample <a href="https://bioinformatics.crick.ac.uk/shiny/users/boeings/Neuroblastoma_app/" target="_blank">here</a>. The About this dataviewer section will have additional details on the experiment.  
+| | **SQLite version** | **MySQL/MariaDB version** |
+|---|---|---|
+| data | one file inside the app folder (`data/appDataDb.sqlite`) | tables on a database server |
+| set-up | none: the app folder is self-contained | a database account that can create tables and users |
+| deploy | copy the app folder | copy the small app folder; data stay on the server |
+| best for | local use, sharing, small to medium datasets | large datasets, many apps, one central copy of the data |
 
-**Features**
-* Backend
-  * Two-step creation procedure from Seurat object
-  * Custom-selection of display options via the params list
-  * Convenient resetting of default category colors in the app's parameters/colorParameters.txt file at any time after app creation
-  * App can be run with a datafile or remote database
-* Front-end
-  * Free Category Color Selection
-  * All figures can be exported as high-quality PDFs (Download Button)
-  * Any snapshot state of the app can be captured and shared as a url link (Bookmark button)
-  * User-directed figure creation
-  * User-directed data slicing
-  * FeatureView plots
-  * Histograms
-  * Ridgeplots
-  * Densityplots
-* Performance
-  * Small webserver memory footprint
-  
-  
+Example: PBMC IFN-beta stimulation (ifnb, 13,999 cells), built with this package:
+[SQLite version](https://bioinformatics.crick.ac.uk/shiny/users/boeings/PBMC_sqlite_optim_app/) ·
+[MySQL version](https://bioinformatics.crick.ac.uk/shiny/users/boeings/PBMC_mysql_optim_app/).
 
-## Create single-cell Shiny Data Viewer from your Seurat Object
+## Installation
 
-In the example below we use create a small Seurat single-cell object from a single-cell dataset build into Seurat. In order to use your Seurat object, start at the OsC <- YourAnalysedSeuratObject step.
-
-
-Let's start by installing required R-packages:
+```r
+install.packages("remotes")
+remotes::install_github("decusInLabore/biologicViewerSC")
 ```
 
-if (!require("Seurat")){
-    install.packages("Seurat")
-}
+This installs everything needed to build an app *and* to run it locally
+(shiny, golem, DBI, RSQLite, RMySQL, ...). Building needs R >= 4.1 and
+SeuratObject >= 5.0. The generated apps run on R >= 3.6.
 
-if (!require("remotes")){
-    install.packages("remotes")
-}
+## Quick start: SQLite version
 
-remotes::install_github("decusinlabore/biologicViewerSC")
-
-```
-
-
-```
-###############################################################################
-## Step 1: Load Exampe Seurat object                                         ##
-
+```r
 library(Seurat)
-library(dplyr)
 library(biologicViewerSC)
 
-all.genes <- rownames(pbmc_small)
+## 1. A processed Seurat object: normalised, with a UMAP
+OsC <- SeuratObject::pbmc_small
+OsC <- RunUMAP(OsC, dims = 1:10)
 
-testObj <- pbmc_small %>% 
-    ScaleData(features = all.genes) %>% 
-    RunPCA(npcs = 3) %>%
-    RunUMAP(dims = 1:3)  %>%
-    FindNeighbors(dims = 1:3) %>%
-    FindClusters(resolution = 0.5)
+## 2. Two meta data columns the viewer uses for samples and clusters
+OsC$sampleName  <- as.character(OsC$groups)
+OsC$clusterName <- paste0("C", OsC$RNA_snn_res.1)
 
+## 3. Display options (menus and colours); review and edit if needed
+params <- scanObjParams(OsC)
 
-testObj@meta.data[["meta_Region"]] <- "RandomAcat"
-testObj@meta.data[1:20,"meta_Region"] <- "RandomBcat"
-
-
-##                                                                           ##
-###############################################################################
-```
-
-If you have a Seurat object containing a single-cell experiment already, just rename it to OsC and create two meta data columns by the name of 'clusterName' and 'sampleName'. The presence of these columns with these names is required. For example you could create them by following the example below. 
-
-
-```
-###############################################################################
-## Prepare your Seurat Object                                                ##
-
-## We are inserting here as an example the small Seurat test object we've created above.
-
-
-OsC <- testObj
-
-
-## To use your analysed Seurat object, and rename it to OsC. 
-
-
-# OsC <- YourAnalysedSeuratObject
-
-names(OsC@meta.data) <- gsub("\\.", "_", names(OsC@meta.data))
-
-
-##                                                                           ##
-###############################################################################
-```
-
-
-And now we create the app in two steps: In a first step we create a list with project parameters (which you can customise before proceding) and in a second step the single-cell shiny app. You also can later on customise display options in the parameter files in the parameter folder. 
-
-<b>Step 1 Create Parameter List</b>
-```
-
-params <- biologicViewerSC::scanObjParams(OsC)
-
-## Review the default app settings and colors:
-params
-
-```
-
-<b>Step2 Create app </b>
-Depending on the size of your Seurat object, it <b>might take a couple of minutes for the seuratObjectToLocalViewer function to run</b>. Very large single cell objects might have to be processed on a high-performance computing system. A dataset with 5000 cells should take less than a minute to render on your local system. 
-
-## Option A: Fully Local Version
-```
-project_id <- "testExperiment"
-
-projectPath = "./"
-
-
-biologicViewerSC::seuratObjectToLocalViewer(
+## 4. Build the app
+seuratObjectToLocalViewer(
     params = params,
-    project_id = project_id,
-    projectPath = projectPath,
+    project_id = "pbmcSmall",        # app folder: pbmcSmall_app
+    projectPath = "./",
     OsC = OsC,
-    dataMode = "SQLite",
-    geneDefault = "CD3E" # This will set the default gene in the app
+    geneDefault = "CD3E"             # optional; default: most widely detected gene
 )
 
-
-
+## 5. Run it
+shiny::runApp("pbmcSmall_app")
 ```
 
+To publish it, copy the folder `pbmcSmall_app` to a shiny server.
 
-Run app locally, e.g. in Rstudio
+## Quick start: MySQL/MariaDB version
 
+You need an account on a MySQL/MariaDB server that can create tables in a
+database (schema) and create users with `SELECT` grants. The app gets its own
+read-only user; the admin password is used only during the build and is not
+stored.
 
-```
-shiny::runApp(paste0(projectPath, project_id, "_app"))
-```
+```r
+dbPassword <- readLines("~/secure/db_password.txt", n = 1)   # keep the password out of scripts
 
-If you want to deploy the app on a shiny server, simply transfer the project folder, in the example case names test_PBMC_app onto the shiny server. 
-
-
-## Option 2B: MySQL/MariaDB Remote Database Version
-
-This option is particularly for large datasets. Also it can be useful to minimise the datafootprint, as data only needs to be stored in one place for world-wide availability. 
-
-For this option you need to have access to a MySQL/MariaDB database with permissions to GRANT access to project users. For the database upload we are using the administrator database privileges. For the app to access the database we will create a restricted user that will only be able to read tables for the project it works on. 
-
-### Setup database access credentials
-
-```
-dbHostURL <- "mysql.database.IP.address"
-dbAdminUser <- "admin.user.name"
-
-FN <- "/camp/stp/babs/working/boeings/Projects/reference_data/documentation/BC.parameters.txt"
-dbTable <- read.delim(
-    FN, 
-    sep = "\t",
-    stringsAsFactors = F
-)
-dbAdminPassword <- as.vector(dbTable[1,1])
-
-
-project_id <- "testDb"
-
-projectPath = "./"
-
-
-biologicViewerSC::seuratObjectToViewer(
+seuratObjectToViewer(
     params = params,
-    project_id = project_id,
-    projectPath = projectPath,
+    project_id = "pbmcSmall",
+    projectPath = "/path/to/shiny/apps/",
     OsC = OsC,
     dataMode = "MySQL",
-    host = "10.27.241.82",
-    dbname = "test_data",
-    db.pwd = dbAdminPassword,
-    db.user = "boeings",
-    appDomains = c("bioinformatics.crick.ac.uk","10.%"),
-    geneDefault = "CD3E" # This will set the default gene in the app
+    host = "mysql.server.org",
+    port = 3306,
+    dbname = "sc_data",              # database (schema) for the tables
+    db.user = "admin_user",
+    db.pwd = dbPassword,
+    appDomains = c("shiny.server.org", "10.%"),   # hosts the app connects from
+    geneDefault = "CD3E"
 )
-
-
-
+rm(dbPassword)
 ```
 
-## FAQs
+The step-by-step guide (preparing the object, colours, deployment, both
+database versions, AnnData input, troubleshooting) is in the vignette:
 
-### How do I get to a Violin Plot?
-In the data viewer, select as x-axis a category column, for example, seurat_clusters in the provided example, Meta Region, as y-axis log10 pression and as colorBy Meta Region. 
-
-### How do I get to a Histogram?
-In the data viewer, select as x-axis a numeric column, e.g. nFeature_RNA, and as y-axis Histogram and as colorBy, for example, meta Region. In your experiment, splitting by sample might be helpful.
-
-### How do I change colors in the app?
-To change category colors, e.g. cluster colors, navigate in the app folder to the parameters folder and open the colorParameters.txt file in Excel and edit the color in the colSel column.
-
-Alternatively you can edit the color HEX codes in the params list prepared in step 1.
-
-### How do I limit the amout of parameters listed as selection options?
-If you wish to limit the parameters listed in your viewer, edit the params list in step 1. 
-
-To see all default parameters for the x-axis selection, y-axis selection, splitPlotsBy selection or colorPlotsBy selection, do after performing step 1:
-
-```
-names(params[["x_axis"]]) or
-names(params[["y_axis"]]) or 
-names(params[["splitPlotsBy"]]) or
-nanes(params[["colorPlotsBy"]]) or
-
+```r
+vignette("biologicViewerSC")
 ```
 
-In order to for example remove the TSNE coordinates from being listed as x- and y-axis options, do
+## Which Seurat versions?
 
+| object made with | assay class | what to do |
+|---|---|---|
+| Seurat v5 | `Assay5` | use it directly; split layers (after `split()`/integration) are joined automatically |
+| Seurat v4 | `Assay` | use it directly |
+| Seurat v3 | `Assay` | run `OsC <- UpdateSeuratObject(OsC)` once, then use it |
+
+The viewer shows the log-normalised values of the `data` slot/layer of the
+chosen assay (default `RNA`; set `assay = "SCT"` or another assay in
+`buildViewerApp()`).
+
+## AnnData (.h5ad) input
+
+```bash
+python $(Rscript -e 'cat(system.file("scripts", "export_anndata_for_viewer.py", package = "biologicViewerSC"))') \
+    data.h5ad viewer_export --counts-layer counts --embedding X_umap:UMAP --embedding X_pca:PC
 ```
-# Removing options TSNE 1 and TSNE 2 from the x-axis listing:
 
-entriesToRemoveX <- c("TSNE 1", "TSNE 2")
-itemsToRetainX <- names(params[["x_axis"]])[!(names(params[["x_axis"]]) %in% entriesToRemoveX)]
-
-params[["x_axis"]] <- params[["x_axis"]][itemsToRetainX]
-
-# Removing options TSNE 1 and TSNE 2 from the y-axis listing:
-
-entriesToRemoveY <- c("TSNE 1", "TSNE 2")
-itemsToRetainY <- names(params[["y_axis"]])[!(names(params[["y_axis"]]) %in% entriesToRemoveY)]
-
-params[["y_axis"]] <- params[["y_axis"]][itemsToRetainY]
-
+```r
+OsC <- seuratFromAnndataExport("viewer_export", sampleNameColumn = "sample", clusterNameColumn = "leiden")
+params <- scanObjParams(OsC)
+seuratObjectToLocalViewer(params = params, project_id = "myData", projectPath = "./", OsC = OsC)
 ```
 
-Once you've customised the params list as shown above, re-run the seuratObjectToLocalViewer or seuratObjectToViewer functions to create a local or database Shiny app.  
+The script needs only anndata, numpy, pandas and scipy (geosketch for
+`--sketch 50000`).
+
+## Main functions
+
+| function | purpose |
+|---|---|
+| `scanObjParams()` | menus and default colours from the object |
+| `buildViewerApp()` | build an app (SQLite or MySQL) |
+| `seuratObjectToLocalViewer()` / `seuratObjectToViewer()` | the same, with the argument names of earlier versions |
+| `seuratFromAnndataExport()` | Seurat object from an AnnData export folder |
+| `createDfExpr()`, `createDfCoord()`, `getExpressionMatrix()`, `selectDefaultGene()` | the tables written to the database |
+| `crickGroupPalette()`, `crickSampleShades()` | default category colours |
+| `createPowerpointPresentation()` | slides from viewer bookmark links |
+
+## Development
+
+`dev/REVIEW_2026-12.md` documents the code review and optimisation of
+version 0.2.0; `dev/benchmark/` holds the before/after benchmark. Tests:
+`devtools::test()` (the MySQL test runs when `BVSC_TEST_MYSQL_*` environment
+variables point to a test database).
+
+Contact: Stefan Boeing (stefan.boeing@crick.ac.uk), The Francis Crick Institute.

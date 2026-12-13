@@ -49,9 +49,12 @@ checkSqlIdentifier <- function(x, what = "identifier") {
 #' Base colours of the Francis Crick Institute PowerPoint theme, in the order in
 #' which they are assigned to new categories: Crick blue, purple, green,
 #' light blue, yellow, black.
+#' @format A character vector of 6 hex colours.
 #' @export
 crickGroupBase <- c("#3264B9", "#C669FF", "#B9E66E", "#7DD2FF", "#FAE618", "#000000")
 
+#' Hex colour to hue, lightness, saturation (as python colorsys)
+#' @noRd
 hex2hls <- function(hex) {
     rgb <- unname(grDevices::col2rgb(hex)[, 1]) / 255
     mx <- max(rgb); mn <- min(rgb); l <- (mx + mn) / 2
@@ -63,6 +66,8 @@ hex2hls <- function(hex) {
     c(h = (h / 6) %% 1, l = l, s = s)
 }
 
+#' Hue, lightness, saturation to hex colour (as python colorsys)
+#' @noRd
 hls2hex <- function(h, l, s) {
     v <- function(m1, m2, hue) {
         hue <- hue %% 1
