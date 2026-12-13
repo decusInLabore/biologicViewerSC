@@ -19,8 +19,8 @@ assembleKeyList <- function(){
     } else if (file.exists(FNrda)){
         load(FNrda)
     } else {
-        ## Option to be used if this is installed as R-package ##
-        data("dfkey")
+        stop("Connection file data/connect/db.txt not found in ", getwd(),
+             ". Start the app from its folder, e.g. shiny::runApp('<project>_app').", call. = FALSE)
     }
     
     
