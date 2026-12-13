@@ -281,8 +281,9 @@ createDropdownMenuList <- function(keyList = assembleKeyList(), dfCoordSel = loa
         if (length(hit) > 0) return(hit[1])
         fallback
     }
-    defaultX <- pickAxis("UMAP_1", Xsel, XYsel[min(2, length(XYsel))])
-    defaultY <- pickAxis("UMAP_2", Ysel, XYsel[min(3, length(XYsel))])
+    xyFallback <- setdiff(Xsel, "lg10Expr")
+    defaultX <- pickAxis("UMAP_1", Xsel, if (length(xyFallback) >= 1) xyFallback[1] else Xsel[1])
+    defaultY <- pickAxis("UMAP_2", Ysel, if (length(xyFallback) >= 2) xyFallback[2] else Ysel[1])
     
     firstup <- function(x) {
         substr(x, 1, 1) <- toupper(substr(x, 1, 1))
