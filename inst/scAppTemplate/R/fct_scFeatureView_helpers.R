@@ -1,60 +1,19 @@
 ###############################################################################
-## Load dfCoord from db                                                      ##
-#' @title addDf2seuratMetaData
-#' 
-#' @description Plot function
-#' 
-#' @param startUpList
-#' 
-#' @import DBI RSQLite RMySQL
+## Cell table                                                                ##
+#' Cell coordinate and meta data table
 #'
-#' @return The return value, if any, from executing the function.
-#' 
-
-createDfCoord <- function(
-  startUpList
-){
-  oldw <- getOption("warn")
-  options(warn = -1)
-  #startUpList <- golem::get_golem_options(which = "startUpList")
-  keyList <- startUpList$keyList
-  if (keyList[["dataMode"]] == "SQLite"){
-    
-    dbDB <- DBI::dbConnect(
-      drv = RSQLite::SQLite(),
-      dbname=keyList[["dbname"]]
-    )
-    
-  } else {
-    
-    dbDB <- DBI::dbConnect(
-      drv = RMySQL::MySQL(),
-      user = keyList[["user"]],
-      password = keyList[["DBpd"]],
-      host = keyList[["host"]],
-      port = keyList[["port"]],
-      dbname=keyList[["dbname"]]
-      
-    )
-    
-  }
-  
-  #dbDB <- RMySQL::dbConnect(RMySQL::MySQL(), user = user, password = DBpd, host = host, dbname=dbname)
-  query <- paste0("SELECT DISTINCT * FROM ", keyList$coordinateTbName)
-  dfCoordSel <- DBI::dbGetQuery(dbDB, query)
-  
-  RMySQL::dbDisconnect(dbDB)
-  
-  dfCoordSel$row_names <- NULL
-  dfCoordSel[["all"]] <- "all"  
-  
-  
-  
-  dfCoordSel$cellID <- gsub("[.]", "-", dfCoordSel$cellID)
-  dfCoordSel$cellID <- gsub("-", "_", dfCoordSel$cellID)
-  
-  return(dfCoordSel) 
-  
+#' Returns the table loaded once at start-up (`startUpList$dfCoord`); it is
+#' only queried from the database if it is not there.
+#'
+#' @param startUpList List from `loadStartUpData()`.
+#' @return Data frame with one row per cell (column `cellID`, meta data,
+#'   embedding coordinates, and `all`).
+#' @noRd
+createDfCoord <- function(startUpList){
+  if (!is.null(startUpList$dfCoord)) return(startUpList$dfCoord)
+  dfCoordSel <- loadCoordinateTable(startUpList$keyList)
+  if (identical(startUpList$idMode, "legacy")) dfCoordSel$cellID <- legacyCellId(dfCoordSel$cellID)
+  dfCoordSel
 }
 ##                                                                           ##
 ###############################################################################
@@ -139,7 +98,7 @@ createColorTable <- function(
     dfDL <- dfDL[order(dfDL[,1], decreasing = F),]
     dfDL[,colorBy] <- factor(dfDL[,colorBy])
     
-    dfDL[["dotColor"]] <- scales::hue_pal()(nrow(dfDL))
+    dfDL[["dotColor"]] <- crickPalette(nrow(dfDL))
   }
   
   #}
@@ -168,50 +127,15 @@ createColorTable <- function(
 createDfExprSel <- function(
   startUpList,
   gene
-  
 ){
-  oldw <- getOption("warn")
-  options(warn = -1)
-  # startUpList <- golem::get_golem_options(which = "startUpList")
   keyList <- startUpList$keyList
-  
-  if (keyList[["dataMode"]] == "SQLite"){
-    
-    dbDB <- DBI::dbConnect(
-      drv = RSQLite::SQLite(),
-      dbname=keyList[["dbname"]]
-    )
-    
-  } else {
-    
-    dbDB <- DBI::dbConnect(
-      drv = RMySQL::MySQL(),
-      user = keyList[["user"]], 
-      password = keyList[["DBpd"]], 
-      host = keyList[["host"]],
-      port = keyList[["port"]],
-      dbname=keyList[["dbname"]]
-      
-    )
-    
+  allGenes <- startUpList$utilityList$allGenes
+  ## only genes of this app are queried (also protects the SQL query)
+  if (is.null(gene) || length(gene) != 1 || is.na(gene) || gene == "" ||
+      (!is.null(allGenes) && !(gene %in% allGenes))) {
+    gene <- keyList$geneDefault
   }
-  
-  if ( is.null(gene) | gene == "" ){
-    query <- paste0("SELECT * FROM ",keyList$exprTbName," WHERE gene = '",keyList$geneDefault,"'" )  
-  } else {
-    query <- paste0("SELECT * FROM ",keyList$exprTbName," WHERE gene = '",gene,"'" )
-  }
-  
-  #query <- paste0("SELECT DISTINCT * FROM agl315_gene_expr_tb WHERE gene = 'GFAP'" )
-  dfExprSel <- DBI::dbGetQuery(dbDB, query)
-  DBI::dbDisconnect(dbDB)
-  
-  names(dfExprSel) <- gsub("condition", "cellID", names(dfExprSel))
-  names(dfExprSel) <- gsub("^expr$", "lg10Expr", names(dfExprSel))
-  dfExprSel$cellID <- gsub("[.]", "-", dfExprSel$cellID)
-  dfExprSel$cellID <- gsub("-", "_", dfExprSel$cellID)
-  dfExprSel$cellID <- gsub("^X", "", dfExprSel$cellID)
-  return(dfExprSel)
+  queryGene(keyList, gene, idMode = if (is.null(startUpList$idMode)) "exact" else startUpList$idMode)
 }
 
 ## Done db query                                                         ##
@@ -702,3 +626,16 @@ featureViewPlot <- function(
 
 
 
+
+###############################################################################
+## Default category colours (Crick palette, same as biologicViewerSC)       ##
+#' n category colours: Crick base colours, then darker/lighter variants,
+#' then an evenly spaced hue palette for more than 16 categories.
+#' @noRd
+crickPalette <- function(n) {
+  base <- c("#3264B9", "#C669FF", "#B9E66E", "#7DD2FF", "#FAE618", "#000000")
+  variants <- c("#1A3461", "#9A00F8", "#86C222", "#0DABFF", "#9E9103",
+                "#638DD5", "#E2B3FF", "#D9F1AF", "#B3E5FF", "#FCEE63")
+  if (n <= 16) return(c(base, variants)[seq_len(n)])
+  scales::hue_pal()(n)
+}

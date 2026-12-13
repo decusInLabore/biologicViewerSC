@@ -133,47 +133,11 @@ loadColorFile <- function(){
 ###############################################################################
 ## Get all genes to list                                                     ##
 
-getAllEntriesToList <- function(){
-    ###############################################################################
-    ## Query all genes to be listed                                              ##
-    oldw <- getOption("warn")
-    options(warn = -1)
-    
-    keyList <- assembleKeyList()
-    
-    if (keyList[["dataMode"]] == "SQLite"){
-        
-        dbDB <- DBI::dbConnect(
-            drv = RSQLite::SQLite(),
-            dbname=keyList[["dbname"]]
-        )
-        
-    } else {
-        
-        dbDB <- DBI::dbConnect(
-            drv = RMySQL::MySQL(),
-            user = keyList[["user"]], 
-            password = keyList[["DBpd"]], 
-            host = keyList[["host"]],
-            port = keyList[["port"]],
-            dbname=keyList[["dbname"]]
-            
-        )
-        
-    }
-    
-    #dbDB <- RMySQL::dbConnect(RMySQL::MySQL(), user = user, password = DBpd, host = host, dbname=dbname)
-    
-    
-    
-    query <- paste0("SELECT DISTINCT gene FROM ", keyList[["geneID_TbName"]])
-    dfGene <- DBI::dbGetQuery(dbDB, query)
-    
-    allGenes <- as.vector(dfGene[,"gene"])
-    allGenes <- c(keyList[["geneDefault"]], allGenes)
-    RMySQL::dbDisconnect(dbDB) 
-    
-    return(allGenes)
+getAllEntriesToList <- function(keyList = assembleKeyList()){
+    dfGene <- dbQuery(keyList, paste0("SELECT DISTINCT gene FROM ", sqlTable(keyList[["geneID_TbName"]])))
+    allGenes <- as.vector(dfGene[, "gene"])
+    ## default gene first, no duplicate
+    unique(c(keyList[["geneDefault"]][keyList[["geneDefault"]] %in% allGenes], allGenes))
 }
 
 ## Done                                                                      ##
@@ -181,45 +145,14 @@ getAllEntriesToList <- function(){
 
 ###############################################################################
 ## Create dropdown menues                                                    ##
-createDropdownMenuList <- function(){
+createDropdownMenuList <- function(keyList = assembleKeyList(), dfCoordSel = loadCoordinateTable(keyList)){
     
     collectionList <- list()
-    
-    oldw <- getOption("warn")
-    options(warn = -1)
-    
-    keyList <- assembleKeyList()
-    
-    if (keyList[["dataMode"]] == "SQLite"){
-        
-        dbDB <- DBI::dbConnect(
-            drv = RSQLite::SQLite(),
-            dbname=keyList[["dbname"]]
-        )
-        
-    } else {
-        
-        dbDB <- DBI::dbConnect(
-            drv = RMySQL::MySQL(),
-            user = keyList[["user"]], 
-            password = keyList[["DBpd"]], 
-            host = keyList[["host"]],
-            port = keyList[["port"]],
-            dbname=keyList[["dbname"]]
-            
-        )
-        
-    }
-    
-    
-    query <- paste0("SELECT DISTINCT * FROM ", keyList[["coordinateTbName"]])
-    dfCoordSel <- DBI::dbGetQuery(dbDB, query)
-    DBI::dbDisconnect(dbDB)
     
     ## Add column for all values
     dfCoordSel[["all"]] <- "all"
     
-    baseCols <- names(dfCoordSel)[names(dfCoordSel) != c("row_names", "cellID")]
+    baseCols <- names(dfCoordSel)[!names(dfCoordSel) %in% c("row_names", "cellID")]
     numCols <- names(dfCoordSel)[unlist(lapply(dfCoordSel, is.numeric))]
     numCols <- numCols[!(numCols %in% c("row_names", "cellID"))]
     
@@ -342,15 +275,14 @@ createDropdownMenuList <- function(){
     Xsel <- Xsel[Xsel %in% check]
     Ysel <- Ysel[Ysel %in% check]
     
-    defaultX <- "UMAP_1"
-    if (length(defaultX %in% toupper(Xsel)) != 1){
-        defaultX <- XYsel[2]
+    ## open on UMAP_1 / UMAP_2 (any case); otherwise the first two axis options
+    pickAxis <- function(target, options, fallback) {
+        hit <- options[toupper(options) == target]
+        if (length(hit) > 0) return(hit[1])
+        fallback
     }
-    
-    defaultY <- "UMAP_2"
-    if (length(defaultX %in% toupper(Ysel)) != 1){
-        defaultX <- XYsel[3]
-    }
+    defaultX <- pickAxis("UMAP_1", Xsel, XYsel[min(2, length(XYsel))])
+    defaultY <- pickAxis("UMAP_2", Ysel, XYsel[min(3, length(XYsel))])
     
     firstup <- function(x) {
         substr(x, 1, 1) <- toupper(substr(x, 1, 1))
@@ -610,29 +542,37 @@ createDropdownMenuList <- function(){
 ## Collection function                                                       ##
 
 loadStartUpData <- function(){
-    
-    ###############################################################################
-    ## Assemble utility list                                                     ##
+    keyList <- assembleKeyList()
+    ## The cell table is static: load it once per R process
+    dfCoord <- loadCoordinateTable(keyList)
+    allGenes <- getAllEntriesToList(keyList)
+
+    ## Apps built with biologicViewerSC < 0.2 stored modified cell IDs
+    idMode <- "exact"
+    if (length(allGenes) > 0) {
+        test <- queryGene(keyList, allGenes[1], idMode = "exact")
+        if (nrow(test) > 0 && mean(test$cellID %in% dfCoord$cellID) < 0.5) {
+            idMode <- "legacy"
+            dfCoord$cellID <- legacyCellId(dfCoord$cellID)
+        }
+    }
+
     utilityList <- list()
-    utilityList[["allGenes"]] <- getAllEntriesToList()
-    
-    collectionList <- createDropdownMenuList()
+    utilityList[["allGenes"]] <- allGenes
+    collectionList <- createDropdownMenuList(keyList = keyList, dfCoordSel = dfCoord)
     utilityList[["dropDownList"]] <- collectionList$dropDownList
     utilityList[["numCols"]] <- collectionList$numCols
     utilityList[["nonNumCols"]] <- collectionList$nonNumCols
-    ## Done                                                                      ##
-    ###############################################################################
-    
+
     startUpList <- list()
     startUpList[["utilityList"]] <- utilityList
-    
-    startUpList[["keyList"]] <- assembleKeyList()
+    startUpList[["keyList"]] <- keyList
     startUpList[["dfParam"]] <- loadParameterFile()
     startUpList[["dfColOptions"]] <- loadColorFile()
-    
+    startUpList[["dfCoord"]] <- dfCoord
+    startUpList[["idMode"]] <- idMode
     return(startUpList)
 }
 
 ## Done                                                                      ##
 ###############################################################################
-

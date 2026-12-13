@@ -1,7 +1,7 @@
 # Launch the ShinyApp (Do not remove this comment)
-# To deploy, run: rsconnect::deployApp()
-# Or use the blue button on top of this file
+# Created by the biologicViewerSC package. Run locally with shiny::runApp("<this folder>")
+# or copy the whole folder to a shiny server.
 
-pkgload::load_all(export_all = FALSE,helpers = FALSE,attach_testthat = FALSE)
-options( "golem.app.prod" = TRUE)
-biologicViewerSC::run_app() # add parameters here (if any)
+pkgload::load_all(export_all = FALSE, helpers = FALSE, attach_testthat = FALSE, quiet = TRUE)
+options("golem.app.prod" = TRUE)
+biologicViewerSCApp::run_app() # add parameters here (if any)
