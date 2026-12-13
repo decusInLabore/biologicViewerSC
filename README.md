@@ -15,9 +15,21 @@ comes in two versions:
 | deploy | copy the app folder | copy the small app folder; data stay on the server |
 | best for | local use, sharing, small to medium datasets | large datasets, many apps, one central copy of the data |
 
-Example: PBMC IFN-beta stimulation (ifnb, 13,999 cells), built with this package:
+## Examples
+
+**Live example:** a single-cell vs single-nuclei comparison of a Neuroblastoma sample,
+[Neuroblastoma FeatureView](https://biologic.crick.ac.uk/mdata/Neuroblastoma/html/FeatureView.html).
+
+Test apps built with this version from the PBMC IFN-beta stimulation dataset (ifnb, 13,999 cells):
 [SQLite version](https://bioinformatics.crick.ac.uk/shiny/users/boeings/PBMC_sqlite_optim_app/) ·
 [MySQL version](https://bioinformatics.crick.ac.uk/shiny/users/boeings/PBMC_mysql_optim_app/).
+
+| | |
+|---|---|
+| ![FeatureView: ISG15 expression on the UMAP, split by sample](man/figures/app_1_featureview_ISG15.png) | ![FeatureView: cells coloured by cell type, with colour pickers](man/figures/app_2_featureview_celltype.png) |
+| *FeatureView: ISG15 expression, split by sample (CTRL / STIM)* | *Cells coloured by cell type; every colour can be changed* |
+| ![Violin plots of ISG15 per cluster](man/figures/app_3_violin.png) | ![Ridge plots of ISG15 per cluster](man/figures/app_4_ridge.png) |
+| *Violin plots: x-axis a category, y-axis expression* | *Ridge plots per cluster and sample* |
 
 ## Installation
 
@@ -32,24 +44,32 @@ This installs everything needed to build an app *and* to run it locally
 (shiny, golem, DBI, RSQLite, RMySQL, ...). Building needs R >= 4.1 and
 SeuratObject >= 5.0. The generated apps run on R >= 3.6.
 
-## Quick start: SQLite version
+## Example workflow
+
+### Step 1: prepare the Seurat object and the display options
 
 ```r
 library(Seurat)
 library(biologicViewerSC)
 
-## 1. A processed Seurat object: normalised, with a UMAP
+## A processed Seurat object: normalised, with a UMAP
 OsC <- SeuratObject::pbmc_small
 OsC <- RunUMAP(OsC, dims = 1:10)
 
-## 2. Two meta data columns the viewer uses for samples and clusters
+## Two meta data columns the viewer uses for samples and clusters
 OsC$sampleName  <- as.character(OsC$groups)
 OsC$clusterName <- paste0("C", OsC$RNA_snn_res.1)
 
-## 3. Display options (menus and colours); review and edit if needed
+## Display options (menus and colours); review and edit if needed
 params <- scanObjParams(OsC)
+```
 
-## 4. Build the app
+### Step 2, option A: app with a SQLite file database
+
+All data go into one file inside the app folder (`pbmcSmall_app/data/appDataDb.sqlite`).
+No database server is needed; the folder is self-contained.
+
+```r
 seuratObjectToLocalViewer(
     params = params,
     project_id = "pbmcSmall",        # app folder: pbmcSmall_app
@@ -57,19 +77,15 @@ seuratObjectToLocalViewer(
     OsC = OsC,
     geneDefault = "CD3E"             # optional; default: most widely detected gene
 )
-
-## 5. Run it
-shiny::runApp("pbmcSmall_app")
 ```
 
-To publish it, copy the folder `pbmcSmall_app` to a shiny server.
+### Step 2, option B: app with a MySQL/MariaDB database
 
-## Quick start: MySQL/MariaDB version
-
-You need an account on a MySQL/MariaDB server that can create tables in a
-database (schema) and create users with `SELECT` grants. The app gets its own
-read-only user; the admin password is used only during the build and is not
-stored.
+The data go into three tables on a database server; the app folder holds only
+the app code and the connection file. You need an account that can create
+tables in a database (schema) and create users with `SELECT` grants. The app
+gets its own read-only user; the admin password is used only during the build
+and is not stored.
 
 ```r
 dbPassword <- readLines("~/secure/db_password.txt", n = 1)   # keep the password out of scripts
@@ -77,7 +93,7 @@ dbPassword <- readLines("~/secure/db_password.txt", n = 1)   # keep the password
 seuratObjectToViewer(
     params = params,
     project_id = "pbmcSmall",
-    projectPath = "/path/to/shiny/apps/",
+    projectPath = "./",
     OsC = OsC,
     dataMode = "MySQL",
     host = "mysql.server.org",
@@ -90,6 +106,37 @@ seuratObjectToViewer(
 )
 rm(dbPassword)
 ```
+
+### Step 3: run the app
+
+**With `shiny::runApp()`** (R console, RStudio or a terminal):
+
+```r
+shiny::runApp("pbmcSmall_app")                                   # opens in the browser / RStudio viewer
+shiny::runApp("pbmcSmall_app", port = 8080, launch.browser = FALSE)   # then open http://127.0.0.1:8080
+```
+
+```bash
+Rscript -e 'shiny::runApp("pbmcSmall_app", port = 8080, launch.browser = TRUE)'
+```
+
+**In RStudio:**
+
+1. *File > Open Project...* and choose `pbmcSmall_app/biologicViewerSCApp.Rproj`
+   (or simply open the file `pbmcSmall_app/app.R`).
+2. Open `app.R`; RStudio shows a **Run App** button above the editor.
+3. Click **Run App**. The small arrow next to it chooses where the app opens:
+   *Run in Window*, *Run in Viewer Pane* or *Run External* (your web browser).
+4. Stop the app with the red stop sign in the console (or `Esc`).
+
+The app must be started from its own folder (as `runApp()` and RStudio do),
+so that it finds `data/connect/db.txt`. The MySQL version also needs network
+access to the database server from the computer that runs the app.
+
+**On a shiny server:** copy the whole app folder into the server's app
+directory (for example `/srv/shiny-server/pbmcSmall_app`) and open
+`https://<server>/pbmcSmall_app/`. Build directly into that directory by
+setting `projectPath` to it.
 
 The step-by-step guide (preparing the object, colours, deployment, both
 database versions, AnnData input, troubleshooting) is in the vignette:

@@ -44,6 +44,19 @@ axes (UMAP, tSNE, PCs, QC metrics, expression). Choosing a category on the
 x-axis and expression on the y-axis gives violin plots; "Histogram",
 "Densityplot", "Ridgeplot" and "Barchart" are offered as y-axis options.
 
+## Examples
+
+A live example: single-cell vs single-nuclei comparison of a Neuroblastoma sample,
+[Neuroblastoma FeatureView](https://biologic.crick.ac.uk/mdata/Neuroblastoma/html/FeatureView.html).
+Test apps of the PBMC IFN-beta stimulation dataset (13,999 cells), built with this version:
+[SQLite version](https://bioinformatics.crick.ac.uk/shiny/users/boeings/PBMC_sqlite_optim_app/) and
+[MySQL version](https://bioinformatics.crick.ac.uk/shiny/users/boeings/PBMC_mysql_optim_app/).
+
+```{r screenshots, echo = FALSE, out.width = "49%", fig.show = "hold", fig.cap = "The PBMC test app. Top: FeatureView with ISG15 expression split by sample (left) and cells coloured by cell type with the colour pickers (right). Bottom: violin plots and ridge plots of ISG15 per cluster."}
+knitr::include_graphics(c("figures/app_1_featureview_ISG15.png", "figures/app_2_featureview_celltype.png",
+                          "figures/app_3_violin.png", "figures/app_4_ridge.png"))
+```
+
 # 2 Installation
 
 ```{r install, eval = FALSE}
@@ -96,7 +109,7 @@ The SQLite version stores one row per non-zero expression value: about
 40,000 bytes per cell for typical 10x data (the 13,999-cell ifnb dataset gives a 544 MB file). For more
 than about 100,000 cells, use the MySQL version or a 50,000-cell sketch,
 which keeps rare populations (`Seurat::SketchData()`, or `--sketch 50000`
-in the AnnData export script, section 7).
+in the AnnData export script, section 8).
 
 ## 3.3 Seurat v3, v4 and v5 objects
 
@@ -167,7 +180,7 @@ Colours can also be changed after the build: edit `colSel` in
 app's "Download Color Selection" button exports the colours chosen in the
 colour pickers in this format.
 
-# 5 Workflow A: SQLite version, step by step
+# 5 Option A: app with a SQLite file database, step by step
 
 **Step 1: build.** `seuratObjectToLocalViewer()` (or `buildViewerApp(dataMode = "SQLite")`) writes the
 database and the app folder. Here we write into a temporary folder:
@@ -211,7 +224,7 @@ DBI::dbDisconnect(con)
 | `<id>_geneID_tb` | gene list |
 | `<id>_PCA` | one row per cell: `cellID`, all meta data, all embeddings |
 
-**Step 3: run the app locally.**
+**Step 3: run the app locally** (details in section 7):
 
 ```{r run, eval = FALSE}
 shiny::runApp(res$appDir)
@@ -230,7 +243,7 @@ the folder is copied.
 build stops. With `overwrite = TRUE` the old folder is renamed to
 `<id>_app_bak_<date_time>` and a new one is built.
 
-# 6 Workflow B: MySQL/MariaDB version, step by step
+# 6 Option B: app with a MySQL/MariaDB database, step by step
 
 **Step 1: database prerequisites** (once, with your database administrator):
 
@@ -295,7 +308,50 @@ DROP TABLE sc_data.pbmcSmall_gene_expr_tb, sc_data.pbmcSmall_geneID_tb, sc_data.
 DROP USER 'pbmcSmall_app'@'shiny.server.org', 'pbmcSmall_app'@'10.%';
 ```
 
-# 7 Starting from an AnnData (.h5ad) object
+# 7 Running the app
+
+Both versions are started the same way; the app finds its data through
+`data/connect/db.txt` in its own folder.
+
+## 7.1 With `shiny::runApp()`
+
+```{r runapp, eval = FALSE}
+## in the R console (also inside RStudio): opens the app in a browser or the RStudio viewer
+shiny::runApp("pbmcSmall_app")
+
+## fixed port, no browser started: then open http://127.0.0.1:8080
+shiny::runApp("pbmcSmall_app", port = 8080, launch.browser = FALSE)
+
+## allow other computers in the network to connect
+shiny::runApp("pbmcSmall_app", host = "0.0.0.0", port = 8080)
+```
+
+From a terminal:
+
+```{bash runapp-terminal, eval = FALSE}
+Rscript -e 'shiny::runApp("pbmcSmall_app", port = 8080, launch.browser = TRUE)'
+```
+
+## 7.2 In RStudio
+
+1. *File > Open Project...* and choose `pbmcSmall_app/biologicViewerSCApp.Rproj`
+   (or open the file `pbmcSmall_app/app.R` directly).
+2. Open `app.R`. RStudio recognises the shiny app and shows a **Run App**
+   button above the editor.
+3. Click **Run App**. The small arrow next to the button chooses where the app
+   opens: *Run in Window*, *Run in Viewer Pane* or *Run External* (web browser).
+4. Stop the app with the red stop sign above the console, or press `Esc` in
+   the console.
+
+## 7.3 On a shiny server
+
+Copy the whole app folder into the server's app directory (for example
+`/srv/shiny-server/pbmcSmall_app`), or build it there directly by setting
+`projectPath`. The app is then available at `https://<server>/pbmcSmall_app/`.
+The MySQL version needs network access from the shiny server to the database
+server (the host must match `appDomains`).
+
+# 8 Starting from an AnnData (.h5ad) object
 
 A python script exports the object; R reads it into a Seurat object. Only
 anndata, numpy, pandas and scipy are needed (no rpy2 or SeuratDisk).
@@ -332,7 +388,7 @@ seuratObjectToLocalViewer(params = params, project_id = "myData", projectPath = 
 The counts are log-normalised with `NormalizeData()` (scale factor 10,000),
 as in a standard Seurat workflow.
 
-# 8 Performance
+# 9 Performance
 
 Benchmark (PBMC IFN-beta stimulation, 13,999 cells x 14,053 genes, 9.8
 million non-zero values; 4 cores):
@@ -349,7 +405,7 @@ Version 0.2 exports only the non-zero values of the sparse matrix, writes each
 table in one transaction or bulk load, loads the cell table once per app
 process and re-uses one database connection.
 
-# 9 Troubleshooting
+# 10 Troubleshooting
 
 | message / symptom | cause and fix |
 |---|---|
