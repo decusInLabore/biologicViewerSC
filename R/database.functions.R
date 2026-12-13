@@ -287,13 +287,17 @@ upload.datatable.to.database <- function(
         } else {
             limit <- nrow(df.data)
         }
-        df.temp <- df.data[1:limit,]
-        df.data <- df.data[(increment+1):nrow(df.data),]
+        ## index ranges instead of shrinking df.data (that copied the whole table per chunk)
+        rowStart <- (i - 1) * increment + 1
+        rowEnd <- min(i * increment, totalRows)
+        df.temp <- df.data[rowStart:rowEnd, , drop = FALSE]
         
         uploaded = FALSE
+        attempt <- 0
         while (!uploaded){
+            attempt <- attempt + 1
+            if (attempt > 3) stop("Upload of rows ", rowStart, "-", rowEnd, " failed 3 times.", call. = FALSE)
             tryCatch({
-                biologicSeqTools2::killDbConnections()
                 
                 ## Establish connection ##
                 if (mode == "SQLite"){
@@ -330,10 +334,10 @@ upload.datatable.to.database <- function(
                 RMySQL::dbDisconnect(dbDB)
                 uploaded = TRUE
                 #dbDisconnect(dbDB)
-            }, error=function(e){cat("Upload errror :",conditionMessage(e), "\n")})
+            }, error=function(e){cat("Upload error:", conditionMessage(e), "\n"); try(DBI::dbDisconnect(dbDB), silent = TRUE)})
         }
         
-        print(paste0(i * increment, " rows out of ",totalRows," processed..."))
+        bvscMessage(rowEnd, " rows out of ", totalRows, " processed...")
         ## Connect to database for dbtable upload  ##
     }  #End of upload loop
     
@@ -608,25 +612,29 @@ inferDBcategories <- function(
                     classLabel <- "BIGINT(8) NULL DEFAULT NULL"
                 }
             } else {
-                if (max(dfData[,i], na.rm = T) <= 1){
+                absMax <- suppressWarnings(max(abs(dfData[,i]), na.rm = TRUE))
+                if (!is.finite(absMax)) absMax <- 0
+                if (absMax < 1){
                     classLabel <- "DECIMAL(6,5) NULL DEFAULT NULL"
-                } else if (max(dfData[,i], na.rm = T) <= 1000){
+                } else if (absMax < 1000){
                     classLabel <- "DECIMAL(6,3) NULL DEFAULT NULL"
-                } else if (max(dfData[,i], na.rm = T) <= 10000){
+                } else if (absMax < 10000){
                     classLabel <- "DECIMAL(6,1) NULL DEFAULT NULL"
                 } else {
-                    classLabel <- "DECIMAL(8,0) NULL DEFAULT NULL"
+                    classLabel <- "DOUBLE NULL DEFAULT NULL"
                 }
             }
         } else {
             ## Running as character
-            classLabel <- "VARCHAR(255) CHARACTER SET utf8 COLLATE utf8_general_ci"
-            if (maxStringLength < 100){
-                classLabel <- "VARCHAR(100) CHARACTER SET utf8 COLLATE utf8_general_ci"
+            classLabel <- "TEXT CHARACTER SET utf8 COLLATE utf8_general_ci"
+            if (maxStringLength < 10){
+                classLabel <- "VARCHAR(10) CHARACTER SET utf8 COLLATE utf8_general_ci"
             } else if (maxStringLength < 50){
                 classLabel <- "VARCHAR(50) CHARACTER SET utf8 COLLATE utf8_general_ci"
-            } else if (maxStringLength < 10){
-                classLabel <- "VARCHAR(10) CHARACTER SET utf8 COLLATE utf8_general_ci"
+            } else if (maxStringLength < 100){
+                classLabel <- "VARCHAR(100) CHARACTER SET utf8 COLLATE utf8_general_ci"
+            } else if (maxStringLength < 255){
+                classLabel <- "VARCHAR(255) CHARACTER SET utf8 COLLATE utf8_general_ci"
             }
         }
         
@@ -730,8 +738,7 @@ assignDbUsersAndPrivileges <- function(
         sUser <- as.vector(df$id)
     } else {
         sUser <- substr(appUserName, 1, 30)
-        sPwd <-c(2:9,letters,LETTERS)
-        sPwd <- paste(sample(sPwd,8),collapse="")
+        sPwd <- randomPassword(20)
     }
     
     if (!file.exists(paste0(accessFilePath, "db.txt"))){
@@ -940,7 +947,7 @@ uploadDbTableInfile <- function(
     ###########################################################################
     ## save table locally for in file upload                                 ##
     
-    write.csv(df.data, tempFileName, row.names = F)
+    data.table::fwrite(df.data, tempFileName, sep = ",", quote = TRUE, na = "NULL")
     rm(df.data)
     
     ##                                                                       ##
@@ -1005,21 +1012,7 @@ uploadDbTableInfile <- function(
     )
     
     ## alter and index
-    query4 <- paste0(
-        #query,
-        "ALTER TABLE ", dbTableName, " ADD UNIQUE(row_names);"
-    )
-    
-    doQuery(
-        user = user,
-        password = password,
-        host = host,
-        port = port,
-        dbname = prim.data.db,
-        query = query4,
-        #existingAccessFileName = existingAccessFileName
-        resOut = FALSE
-    )
+    ## (an ALTER TABLE ... ADD UNIQUE(row_names) on the primary key was removed: it rebuilt the whole table)
     
     
     query5 <- paste0(
