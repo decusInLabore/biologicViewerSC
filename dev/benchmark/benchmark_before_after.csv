@@ -1,0 +1,13 @@
+version,dataset,mode,seurat_assay,cells,build,build_s,peak_RAM_GB,app_MB,interaction_median_s,gene_query_median_ms,values_exact,http
+main 7512d9e,ifnb,SQLite,Assay (v3/v4),13999,OK,569.9,13.74,585.8,0.212,13.0,True,200.0
+optim_2026_12,ifnb,SQLite,Assay (v3/v4),13999,OK,13.2,2.2,544.3,0.023,4.0,True,200.0
+main 7512d9e,ifnb,SQLite,Assay5 (v5),13999,fails: no slot 'data' in Assay5,,13.29,,,,,
+optim_2026_12,ifnb,SQLite,Assay5 (v5),13999,OK,14.2,2.42,544.3,0.023,9.0,True,200.0
+main 7512d9e,ifnb,MySQL,Assay (v3/v4),13999,OK,108.6,13.74,0.2,0.133,8.0,True,200.0
+optim_2026_12,ifnb,MySQL,Assay (v3/v4),13999,OK,62.9,1.68,0.2,0.024,3.0,True,200.0
+main 7512d9e,ifnb,MySQL,Assay5 (v5),13999,fails: no slot 'data' in Assay5,,13.29,,,,,
+optim_2026_12,ifnb,MySQL,Assay5 (v5),13999,OK,68.6,1.82,0.2,0.024,4.0,True,200.0
+main 7512d9e,small,SQLite,Assay (v3/v4),80,OK,17.9,1.11,0.5,0.029,4.0,True,200.0
+optim_2026_12,small,SQLite,Assay (v3/v4),80,OK,0.4,0.48,0.4,0.004,1.0,True,200.0
+main 7512d9e,small,MySQL,Assay (v3/v4),80,OK,12.8,1.11,0.2,0.027,3.0,True,200.0
+optim_2026_12,small,MySQL,Assay (v3/v4),80,OK,0.5,0.48,0.2,0.004,1.0,True,200.0

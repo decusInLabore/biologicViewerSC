@@ -20,7 +20,7 @@ mod_about_ui <- function(id, title = "About"){
         title = title,
         col_6(
           shiny::includeMarkdown(
-            system.file("app/www/about.md", package = "biologicViewerSC")
+            system.file("app/www/about.md", package = "biologicViewerSCApp")
           )
         )
       

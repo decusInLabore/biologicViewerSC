@@ -2,16 +2,17 @@
 % Please edit documentation in R/database.functions.R
 \name{assignDbUsersAndPrivileges}
 \alias{assignDbUsersAndPrivileges}
-\title{assignDbUsersAndPrivileges}
+\title{Create a read-only MySQL user for a viewer app (legacy)}
 \usage{
 assignDbUsersAndPrivileges(
-  accessFilePath = shinyDataPath,
+  accessFilePath,
   hostDbUrl = "10.27.241.82",
-  appUserName = substr(paste0(project_id, "_aUser"), 1, 15),
+  port = 6008,
+  appUserName,
   geneDefault = NULL,
   domains = c("shiny-bioinformatics.crick.ac.uk", "10.\%"),
   dbname = "prim.data.db",
-  tables = c(coordTb = PCAdbTableName, exprTb = expDbTable, geneTb = geneTb),
+  tables,
   recreateProjectUser = TRUE,
   dbAdminUser = "boeings",
   dbAdminPwd = "db.pwd",
@@ -19,10 +20,36 @@ assignDbUsersAndPrivileges(
 )
 }
 \arguments{
-\item{agree}{Do you agree dogs are the best pet? Defaults to TRUE.}
+\item{accessFilePath}{Folder for \code{db.txt} (the app's \verb{data/connect/}).}
+
+\item{hostDbUrl, port}{Database server and port.}
+
+\item{appUserName}{User name for the app (at most 15 characters are used).}
+
+\item{geneDefault}{Default gene written to \code{db.txt}.}
+
+\item{domains}{Host patterns from which the app may connect.}
+
+\item{dbname}{Database (schema) name.}
+
+\item{tables}{Named vector of the app's tables (\code{coordTb}, \code{exprTb}, \code{geneTb}).}
+
+\item{recreateProjectUser}{Kept for backward compatibility.}
+
+\item{dbAdminUser, dbAdminPwd}{Account with \verb{CREATE USER} and \code{GRANT} rights.}
+
+\item{dataMode}{Written to \code{db.txt}.}
+}
+\value{
+Called for its side effects; returns \code{NULL} invisibly.
 }
 \description{
-This function allows you to express your love for the superior furry animal.
+Creates (or re-creates) a MySQL/MariaDB user for every host pattern in
+\code{domains}, grants it \code{SELECT} on the app's tables and writes the connection
+file \code{db.txt} into \code{accessFilePath}. If \code{db.txt} already exists, its user
+and password are re-used. New builds use \code{\link[=buildViewerApp]{buildViewerApp()}}, which does
+this automatically.
 }
-\keyword{database}
-\keyword{utils}
+\seealso{
+\code{\link[=buildViewerApp]{buildViewerApp()}}
+}

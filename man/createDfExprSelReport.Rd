@@ -2,18 +2,18 @@
 % Please edit documentation in R/presentation.functions.R
 \name{createDfExprSelReport}
 \alias{createDfExprSelReport}
-\title{createDfExprSelReport}
+\title{Expression values of the selected gene (for reports)}
 \usage{
 createDfExprSelReport(dfID, input)
 }
 \arguments{
-\item{dfID}{An ID data frame}
+\item{dfID}{One row of a viewer connection file (\code{data/connect/db.txt}).}
 
-\item{input}{An input object}
+\item{input}{Input list from \code{\link[=createInputListFromLink]{createInputListFromLink()}}; \code{input$gene} is used.}
 }
 \value{
-dfExprSel
+Data frame with columns \code{gene}, \code{cellID} and \code{lg10Expr}.
 }
 \description{
-createDfExprSelReport
+Expression values of the selected gene (for reports)
 }

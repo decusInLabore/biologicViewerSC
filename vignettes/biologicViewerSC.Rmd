@@ -1,0 +1,423 @@
+---
+title: "Building single-cell viewer apps with biologicViewerSC"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+    toc_depth: 2
+vignette: >
+  %\VignetteIndexEntry{Building single-cell viewer apps with biologicViewerSC}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+options(biologicViewerSC.verbose = TRUE)
+```
+
+# 1 Overview
+
+`biologicViewerSC` turns a processed single-cell RNA-seq dataset into an
+interactive shiny app. You need only the Seurat object (or an AnnData file).
+The work happens in two calls:
+
+1. `scanObjParams()` reads the object and proposes the menus of the app (axes,
+   "split plots by", "colour plots by") and a colour for every category.
+2. `buildViewerApp()` writes the data and creates the app folder
+   `<project_id>_app`. The wrappers `seuratObjectToLocalViewer()` (SQLite)
+   and `seuratObjectToViewer()` (MySQL/MariaDB) keep the argument names of
+   earlier versions.
+
+The app exists in two versions. Both run the same app code; they differ in
+where the data live.
+
+| | SQLite version | MySQL/MariaDB version |
+|---|---|---|
+| data | `data/appDataDb.sqlite` inside the app folder | three tables on a database server |
+| needs | nothing else | a MySQL/MariaDB account that can create tables and users |
+| deployment | copy the app folder | copy the app folder (small); data stay on the server |
+| choose it for | local use, sharing a folder, datasets up to ~100,000 cells | large datasets, many apps, a central copy of the data |
+
+What the app shows: for the selected gene, every cell coloured by expression
+(or by any category), split into panels by a meta data column, on any pair of
+axes (UMAP, tSNE, PCs, QC metrics, expression). Choosing a category on the
+x-axis and expression on the y-axis gives violin plots; "Histogram",
+"Densityplot", "Ridgeplot" and "Barchart" are offered as y-axis options.
+
+## Examples
+
+A live example: single-cell vs single-nuclei comparison of a Neuroblastoma sample,
+[Neuroblastoma FeatureView](https://biologic.crick.ac.uk/mdata/Neuroblastoma/html/FeatureView.html).
+Test apps of the PBMC IFN-beta stimulation dataset (13,999 cells), built with this version:
+[SQLite version](https://bioinformatics.crick.ac.uk/shiny/users/boeings/PBMC_sqlite_optim_app/) and
+[MySQL version](https://bioinformatics.crick.ac.uk/shiny/users/boeings/PBMC_mysql_optim_app/).
+
+```{r screenshots, echo = FALSE, out.width = "49%", fig.show = "hold", fig.cap = "The PBMC test app. Top: FeatureView with ISG15 expression split by sample (left) and cells coloured by cell type with the colour pickers (right). Bottom: violin plots and ridge plots of ISG15 per cluster."}
+knitr::include_graphics(c("figures/app_1_featureview_ISG15.png", "figures/app_2_featureview_celltype.png",
+                          "figures/app_3_violin.png", "figures/app_4_ridge.png"))
+```
+
+# 2 Installation
+
+```{r install, eval = FALSE}
+install.packages("remotes")
+remotes::install_github("decusInLabore/biologicViewerSC", build_vignettes = TRUE)
+```
+
+Building an app needs R >= 4.1 and SeuratObject >= 5.0 (Seurat 5). Objects
+made with Seurat v3 or v4 work (section 3.3). The apps themselves run on
+R >= 3.6 with shiny, golem, DBI, RSQLite or RMySQL, ggplot2, ggridges,
+colourpicker, DT, config and markdown.
+
+# 3 Prepare the Seurat object
+
+## 3.1 What the viewer needs
+
+| requirement | why | how |
+|---|---|---|
+| normalised data | the app shows log-normalised expression | `NormalizeData()` (or SCTransform, then use `assay = "SCT"`) |
+| at least one reduction, ideally UMAP | the app opens on `UMAP_1` / `UMAP_2` | `RunUMAP()`; without UMAP the app opens on the first embedding |
+| `sampleName` column | sample menus, sample colours | created from `orig.ident` if missing |
+| `clusterName` column | cluster menus, cluster colours | created from `seurat_clusters` (`C0`, `C1`, ...) if missing |
+| optional `sampleColor`, `clusterColor` | fixed colours | hex colours, one per sample / cluster |
+
+Every meta data column is available in the app. Columns with fewer than 25
+distinct values (`NmaxSplit`) are offered for splitting the plots; columns
+whose names start with `meta_` are listed first.
+
+Here we use the small PBMC dataset that comes with SeuratObject (80 cells,
+230 genes):
+
+```{r object}
+suppressPackageStartupMessages({
+    library(Seurat)
+    library(biologicViewerSC)
+})
+
+OsC <- SeuratObject::pbmc_small
+OsC <- suppressWarnings(RunUMAP(OsC, dims = 1:10, verbose = FALSE))
+
+OsC$sampleName  <- as.character(OsC$groups)          # g1 / g2
+OsC$clusterName <- paste0("C", OsC$RNA_snn_res.1)
+OsC$meta_Region <- ifelse(seq_len(ncol(OsC)) <= 20, "RegionB", "RegionA")
+OsC
+```
+
+## 3.2 Large datasets
+
+The SQLite version stores one row per non-zero expression value: about
+40,000 bytes per cell for typical 10x data (the 13,999-cell ifnb dataset gives a 544 MB file). For more
+than about 100,000 cells, use the MySQL version or a 50,000-cell sketch,
+which keeps rare populations (`Seurat::SketchData()`, or `--sketch 50000`
+in the AnnData export script, section 8).
+
+## 3.3 Seurat v3, v4 and v5 objects
+
+The package reads the `data` slot (Seurat v3/v4, class `Assay`) or the
+`data` layer (Seurat v5, class `Assay5`) of the chosen assay.
+
+**Seurat v5 objects** work as they are. If the RNA assay was split by sample
+(for example for integration), the `data` layers are joined automatically;
+you can also join them yourself:
+
+```{r v5, eval = FALSE}
+OsC[["RNA"]] <- JoinLayers(OsC[["RNA"]])
+```
+
+**Seurat v4 objects** work as they are. Loading them with Seurat 5 keeps the
+`Assay` class; nothing needs to be converted.
+
+**Seurat v3 objects** (saved with Seurat 3.x) should be updated once:
+
+```{r v3, eval = FALSE}
+OsC <- readRDS("my_seurat_v3_object.rds")
+OsC <- UpdateSeuratObject(OsC)       # updates the object structure; data are unchanged
+```
+
+Check the result:
+
+```{r check, eval = FALSE}
+class(OsC[["RNA"]])                   # "Assay" or "Assay5" - both are fine
+Layers(OsC[["RNA"]])                  # v5: should include "data"
+range(GetAssayData(OsC, layer = "data"))   # log-normalised values, typically 0 to ~8
+```
+
+If the object has no normalised data, run `OsC <- NormalizeData(OsC)` first.
+For an SCTransform object use `assay = "SCT"` in `buildViewerApp()` (or
+`seuratAssayToUse = "SCT"` in `seuratObjectToViewer()`).
+
+# 4 Display parameters and colours
+
+```{r params}
+params <- scanObjParams(OsC)
+names(params)
+params$splitPlotsBy
+params$catColorList$clusterName
+```
+
+The parameter list is a plain R list; edit it before building:
+
+```{r params-edit}
+## a fixed colour for one sample
+params$catColorList$sampleName["g1"] <- "#3264B9"
+
+## split options: show "Region" first
+params$splitPlotsBy <- c(params$splitPlotsBy["Region"], params$splitPlotsBy[names(params$splitPlotsBy) != "Region"])
+```
+
+Default colours follow this order:
+
+1. existing colour columns: `sampleColor` for `sampleName`, `clusterColor` for
+   `clusterName`, and any one-to-one `<column>Color` / `<column>_color` column;
+2. if there is a `sample_group` (or `sampleGroup`, `group`, `condition`)
+   column, the samples of a group get shades of the group's colour;
+3. otherwise the Crick palette: `r paste(crickGroupBase, collapse = ", ")`, then
+   darker and lighter variants (`crickGroupPalette()`); more than 16
+   categories get an evenly spaced hue palette.
+
+Colours can also be changed after the build: edit `colSel` in
+`parameters/colorParameters.txt` of the app folder and restart the app. The
+app's "Download Color Selection" button exports the colours chosen in the
+colour pickers in this format.
+
+# 5 Option A: app with a SQLite file database, step by step
+
+**Step 1: build.** `seuratObjectToLocalViewer()` (or `buildViewerApp(dataMode = "SQLite")`) writes the
+database and the app folder. Here we write into a temporary folder:
+
+```{r build-sqlite}
+projectPath <- tempfile("viewers")
+dir.create(projectPath)
+
+res <- seuratObjectToLocalViewer(
+    params = params,
+    project_id = "pbmcSmall",
+    projectPath = projectPath,
+    OsC = OsC,
+    geneDefault = "CD3E",
+    defaultSplitOption = "sampleName"
+)
+res$timings
+```
+
+**Step 2: check the app folder.**
+
+```{r folder}
+list.files(res$appDir)
+list.files(file.path(res$appDir, "data"), recursive = TRUE)
+read.delim(file.path(res$appDir, "data/connect/db.txt"))
+```
+
+`data/appDataDb.sqlite` holds three tables:
+
+```{r tables}
+con <- DBI::dbConnect(RSQLite::SQLite(), file.path(res$appDir, "data/appDataDb.sqlite"))
+tabs <- DBI::dbListTables(con)
+tabs[!grepl("^sqlite_", tabs)]
+DBI::dbGetQuery(con, "SELECT * FROM pbmcSmall_gene_expr_tb WHERE gene = 'CD3E' LIMIT 3")
+DBI::dbDisconnect(con)
+```
+
+| table | content |
+|---|---|
+| `<id>_gene_expr_tb` | one row per non-zero value: `gene`, `cellID`, `lg10Expr` (3 decimals) |
+| `<id>_geneID_tb` | gene list |
+| `<id>_PCA` | one row per cell: `cellID`, all meta data, all embeddings |
+
+**Step 3: run the app locally** (details in section 7):
+
+```{r run, eval = FALSE}
+shiny::runApp(res$appDir)
+```
+
+**Step 4: deploy.** Copy the whole folder to the shiny server, for example
+
+```{bash deploy, eval = FALSE}
+rsync -a pbmcSmall_app/ /srv/shiny-server/pbmcSmall_app/
+```
+
+The app finds its database relative to its own folder, so it works wherever
+the folder is copied.
+
+**Rebuilding.** An existing app folder is never overwritten silently: the
+build stops. With `overwrite = TRUE` the old folder is renamed to
+`<id>_app_bak_<date_time>` and a new one is built.
+
+# 6 Option B: app with a MySQL/MariaDB database, step by step
+
+**Step 1: database prerequisites** (once, with your database administrator):
+
+* a database (schema) for the viewer tables, for example `sc_data`;
+* an account (here `admin_user`) with `CREATE`, `DROP`, `INSERT`, `INDEX` on
+  that schema and the right to `CREATE USER` and `GRANT SELECT`;
+* `local_infile` enabled on the server (fast bulk upload);
+* the shiny server must be able to reach the database server.
+
+**Step 2: keep the admin password out of your scripts.**
+
+```{r mysql-pwd, eval = FALSE}
+## a file only you can read (chmod 600), or an environment variable
+dbPassword <- readLines("~/secure/db_password.txt", n = 1)
+## dbPassword <- Sys.getenv("VIEWER_DB_PASSWORD")
+```
+
+**Step 3: build.** `projectPath` can point directly to the folder that the
+shiny server serves.
+
+```{r build-mysql, eval = FALSE}
+res <- seuratObjectToViewer(
+    params = params,
+    project_id = "pbmcSmall",
+    projectPath = "/srv/shiny-server/",
+    OsC = OsC,
+    dataMode = "MySQL",
+    host = "mysql.server.org",
+    port = 3306,
+    dbname = "sc_data",
+    db.user = "admin_user",
+    db.pwd = dbPassword,
+    appDomains = c("shiny.server.org", "10.%"),   # hosts the app connects from
+    geneDefault = "CD3E",
+    defaultSplitOption = "sampleName"
+)
+rm(dbPassword)
+```
+
+What the build does:
+
+1. uploads `pbmcSmall_gene_expr_tb`, `pbmcSmall_geneID_tb` and
+   `pbmcSmall_PCA` to `sc_data` (existing tables of the same project are
+   replaced) using `LOAD DATA LOCAL INFILE`, and indexes them;
+2. creates the user `pbmcSmall_app` for every host pattern in `appDomains`,
+   with a random 20-character password and `SELECT` on these three tables only;
+3. writes the app folder; `data/connect/db.txt` holds host, port, schema,
+   table names and the app user's name and password. The admin password is not
+   written anywhere.
+
+**Step 4: protect the connection file.** `db.txt` contains the read-only app
+password. Make sure the shiny server does not serve the `data/` folder as
+static files, and that only the shiny server account (and you) can read it.
+
+**Step 5: deploy and test.** Open the app URL. If the app folder was built
+elsewhere, copy it to the shiny server.
+
+**Removing an app.** Delete the app folder and, with the admin account:
+
+```sql
+DROP TABLE sc_data.pbmcSmall_gene_expr_tb, sc_data.pbmcSmall_geneID_tb, sc_data.pbmcSmall_PCA;
+DROP USER 'pbmcSmall_app'@'shiny.server.org', 'pbmcSmall_app'@'10.%';
+```
+
+# 7 Running the app
+
+Both versions are started the same way; the app finds its data through
+`data/connect/db.txt` in its own folder.
+
+## 7.1 With `shiny::runApp()`
+
+```{r runapp, eval = FALSE}
+## in the R console (also inside RStudio): opens the app in a browser or the RStudio viewer
+shiny::runApp("pbmcSmall_app")
+
+## fixed port, no browser started: then open http://127.0.0.1:8080
+shiny::runApp("pbmcSmall_app", port = 8080, launch.browser = FALSE)
+
+## allow other computers in the network to connect
+shiny::runApp("pbmcSmall_app", host = "0.0.0.0", port = 8080)
+```
+
+From a terminal:
+
+```{bash runapp-terminal, eval = FALSE}
+Rscript -e 'shiny::runApp("pbmcSmall_app", port = 8080, launch.browser = TRUE)'
+```
+
+## 7.2 In RStudio
+
+1. *File > Open Project...* and choose `pbmcSmall_app/biologicViewerSCApp.Rproj`
+   (or open the file `pbmcSmall_app/app.R` directly).
+2. Open `app.R`. RStudio recognises the shiny app and shows a **Run App**
+   button above the editor.
+3. Click **Run App**. The small arrow next to the button chooses where the app
+   opens: *Run in Window*, *Run in Viewer Pane* or *Run External* (web browser).
+4. Stop the app with the red stop sign above the console, or press `Esc` in
+   the console.
+
+## 7.3 On a shiny server
+
+Copy the whole app folder into the server's app directory (for example
+`/srv/shiny-server/pbmcSmall_app`), or build it there directly by setting
+`projectPath`. The app is then available at `https://<server>/pbmcSmall_app/`.
+The MySQL version needs network access from the shiny server to the database
+server (the host must match `appDomains`).
+
+# 8 Starting from an AnnData (.h5ad) object
+
+A python script exports the object; R reads it into a Seurat object. Only
+anndata, numpy, pandas and scipy are needed (no rpy2 or SeuratDisk).
+
+**Step 1: export** (in a shell, in a python environment with anndata):
+
+```{bash anndata-export, eval = FALSE}
+SCRIPT=$(Rscript -e 'cat(system.file("scripts", "export_anndata_for_viewer.py", package = "biologicViewerSC"))')
+python $SCRIPT data.h5ad viewer_export \
+    --counts-layer counts \
+    --embedding X_umap:UMAP --embedding X_pca:PC --n-pcs 30
+# large object: add --sketch 50000 --sketch-basis X_pca  (geosketch)
+```
+
+* `--counts-layer`: layer with raw counts (default `counts`; `X` is used if it
+  does not exist). If `X` holds log-normalised values and you export it, add
+  `--x-is-normalised`.
+* `--embedding OBSM_KEY:NAME`: name the main embedding `UMAP`; the app opens on
+  `UMAP_1` / `UMAP_2`.
+
+**Step 2: import and build.**
+
+```{r anndata-import, eval = FALSE}
+OsC <- seuratFromAnndataExport(
+    "viewer_export",
+    sampleNameColumn = "sample",      # obs column with the sample names
+    clusterNameColumn = "leiden",     # obs column with the clusters
+    cleanLabels = TRUE                # "CD4+ T" -> "CD4pos_T" etc. for menus
+)
+params <- scanObjParams(OsC)
+seuratObjectToLocalViewer(params = params, project_id = "myData", projectPath = "./", OsC = OsC)
+```
+
+The counts are log-normalised with `NormalizeData()` (scale factor 10,000),
+as in a standard Seurat workflow.
+
+# 9 Performance
+
+Benchmark (PBMC IFN-beta stimulation, 13,999 cells x 14,053 genes, 9.8
+million non-zero values; 4 cores):
+
+| | version 0.1 | version 0.2 |
+|---|---|---|
+| SQLite build | 570 s | 13 s |
+| MySQL build | 109 s | 49-69 s (depends on server load) |
+| peak memory | 13.7 GB | 1.7-2.4 GB |
+| Seurat v5 object | fails | works |
+| app update after an input change (median) | 0.13-0.21 s | 0.023-0.024 s (5-9x faster) |
+
+Version 0.2 exports only the non-zero values of the sparse matrix, writes each
+table in one transaction or bulk load, loads the cell table once per app
+process and re-uses one database connection.
+
+# 10 Troubleshooting
+
+| message / symptom | cause and fix |
+|---|---|
+| `App folder ... exists` | use `overwrite = TRUE` (old folder is kept as a backup) or another `project_id` |
+| `Assay 'RNA' has no 'data' layer` | run `NormalizeData()` |
+| `The object has no dimensional reduction` | run `RunPCA()` and `RunUMAP()` |
+| app opens on PC or tSNE axes | the object has no UMAP (`RunUMAP()`) |
+| `Connection file data/connect/db.txt not found` | start the app from its folder: `shiny::runApp("<id>_app")` |
+| MySQL: `LOAD DATA LOCAL INFILE` refused | ask the administrator to enable `local_infile` |
+| MySQL app: access denied | the shiny server's host is not covered by `appDomains`; rebuild with the right pattern |
+| colours to change | edit `parameters/colorParameters.txt` (column `colSel`) and restart the app |
+
+```{r cleanup, include = FALSE}
+unlink(projectPath, recursive = TRUE)
+```

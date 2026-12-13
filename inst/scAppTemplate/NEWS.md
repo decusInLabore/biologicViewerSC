@@ -1,3 +1,5 @@
-# testbiologicSC 0.0.0.9000
+# biologicViewerSCApp 0.2.0
 
-* Added a `NEWS.md` file to track changes to the package.
+* Created by biologicViewerSC >= 0.2.0. Cell table loaded once per R process,
+  one re-used database connection, safe gene queries, exact cell IDs
+  (databases from older versions still work).

@@ -135,18 +135,16 @@ mod_scFeatureView_ui <- function(
             
             ## Item sidepanel
             conditionalPanel(
-                condition = paste0('input[\'', ns('lg10Expr'), "\'] != \'lg10Expr\'"),
+                condition = paste0('input[\'', ns('colorBy'), "\'] != \'lg10Expr\'"),
                 downloadButton(ns("downloadData"), "Download Color Selection")
             )
           ), # End sidepanel
           
           mainPanel(
-              if (require("shinycssloaders")){
-                  uiOutput(ns("plotsFV")) %>% shinycssloaders::withSpinner(color = "#C4DEB9")
-
+              if (requireNamespace("shinycssloaders", quietly = TRUE)){
+                  shinycssloaders::withSpinner(uiOutput(ns("plotsFV")), color = "#C4DEB9")
               } else {
                   uiOutput(ns("plotsFV"))
-
               }
 
           )
@@ -160,280 +158,147 @@ mod_scFeatureView_ui <- function(
 
 #' scFeatureView Server Functions
 #'
-#' @noRd 
+#' Reactive flow: the expression of the selected gene is queried once per
+#' change of gene / axes / split / colour column (`rplotList`); the plot
+#' objects (`rPlots`) are rebuilt when display options change; outputs are
+#' registered once (plots again only when the number of panels changes).
+#'
+#' @param id Module id.
+#' @noRd
 mod_scFeatureView_server <- function(id){
     moduleServer( id, function(input, output, session){
         ns <- session$ns
-        
-        ################################
-        ## Load gene list server side ##
+
         startUpList <- golem::get_golem_options(which = "startUpList")
         allGenes <- startUpList$utilityList$allGenes
         geneDefault <- startUpList$keyList$geneDefault
-        dropDownList <- startUpList$utilityList$dropDownList
         numCols <- startUpList$utilityList$numCols
-        nonNumCols <- startUpList$utilityList$nonNumCols
-        splitOptions <- startUpList$utilityList$dropDownList$splitByColumn$selOptions
-    
-        ## Load input gene selection ##
-        updateSelectizeInput(
-            session, 
-            'gene', 
-            choices = allGenes, 
-            selected = geneDefault, 
-            server = TRUE
-        )
-    
-        ## Done loading gene list server side ##
-        ########################################
-    
-        
-        ########################################
-        ## Create/update color table                 ##
-        
-        
-        rColorTable <-  reactive({ 
-            createColorTable(
-                startUpList = startUpList, 
-                colorBy = input$colorBy
-            )
+
+        ## gene list is sent server side (fast for large gene lists)
+        updateSelectizeInput(session, "gene", choices = allGenes, selected = geneDefault, server = TRUE)
+
+        ## colour pickers: ids from the colour column and the row number, so
+        ## category values (spaces, "gene", ...) never clash with other inputs
+        colorInputId <- function(colorBy, i) paste0("col_", gsub("[^A-Za-z0-9]", "_", colorBy), "_", i)
+
+        rColorTable <- reactive({
+            req(input$colorBy)
+            createColorTable(startUpList = startUpList, colorBy = input$colorBy)
         })
-        
-        
-        ## Done color table                   ##
-        ########################################
-        
-    
-        ########################################
-        ## Create/update main data table             ##
-        
-        rplotList <-  reactive({ 
+
+        output$clusterColorPanelNew <- renderUI({
+            req(input$colorBy)
+            if (input$colorBy %in% numCols) return(NULL)
+            dfColSel <- rColorTable()
+            labelID <- names(dfColSel)[1]
+            colorBy <- input$colorBy
+            do.call(tagList, lapply(seq_len(nrow(dfColSel)), function(i) {
+                colourpicker::colourInput(
+                    inputId = ns(colorInputId(colorBy, i)),
+                    label = paste0(as.vector(dfColSel[i, 1]), " ", labelID, " Color"),
+                    value = as.vector(dfColSel[i, "dotColor"])
+                )
+            }))
+        })
+
+        ## colours in use (colour picker values override the defaults)
+        rCols <- reactive({
+            req(input$colorBy)
+            if (input$colorBy %in% numCols) return(NULL)
+            dfColourSel <- rColorTable()
+            cols <- as.vector(dfColourSel$dotColor)
+            for (i in seq_along(cols)) {
+                v <- input[[colorInputId(input$colorBy, i)]]
+                if (!is.null(v) && nzchar(v)) cols[i] <- v
+            }
+            names(cols) <- as.vector(dfColourSel[, input$colorBy])
+            cols
+        })
+
+        ## data for the plots
+        rplotList <- reactive({
+            req(input$x_axis, input$y_axis, input$splitByColumn, input$colorBy)
             createDfTemp(
                 startUpList = startUpList,
                 gene = input$gene,
                 splitByColumn = input$splitByColumn,
                 colorBy = input$colorBy,
-                x_axis = input$x_axis, 
+                x_axis = input$x_axis,
                 y_axis = input$y_axis
             )
         })
-    
-         
-      ## Done main table                    ##
-      ########################################
-    
-      ########################################
-      ## Create Dynamic Color Selectors     ##
-      observe({
-          # startUpList <- golem::get_golem_options(which = "startUpList")
-          numCols <- startUpList$utilityList$numCols
-          
-          if (!(input$colorBy %in% numCols)){
-              #dfColorTable <-  createColorTable(startUpList = startUpList, colorBy = input$colorBy)
-              dfColorTable <- rColorTable()
-        
-              nameCol <- names(dfColorTable)[1]
-              nameColCol <- "dotColor"
-              labelID <- names(dfColorTable)[1]
-        
-        
-              dfColSel <- dfColorTable
-              colVec <- as.vector(dfColSel[,nameColCol])
-              names(colVec) <- as.vector(dfColSel[,nameCol])
-              colVec <- colVec[colVec != ""]
-              
-        
-              # dfColSel <- dfColSel[order(dfColSel[,nameCol]),]
-         
-        
-        
-              output$clusterColorPanelNew = renderUI({
-              dfColSel[["label"]] <- paste0(dfColSel[,nameCol], " ", labelID," Color" )
-            
-              input_list <- lapply(1:nrow(dfColSel), function(i) {
-                  # for each dynamically generated input, give a different name
-                  clusterName <- as.vector(dfColSel[i,nameCol])
-                  clusterColor <- as.vector(dfColSel[i,nameColCol])
-                  label <- paste0(as.vector(dfColSel[i,nameCol]), " ",labelID," Color")
-                  colourpicker::colourInput(inputId = ns(clusterName), label = label, value = clusterColor)
-              })
-            
-              do.call(tagList, input_list)
-          })
-      }
-      
-    }) # end observe
-    
-    ## Done with dynamic color display ##
-    #####################################
-    
-    #####################################
-    ## Create dynamic plots            ##
-    
-    observe({
-        plotList <- rplotList()
-        dfTemp <- plotList[["dfTemp"]]
-        plot_data <- plotList[["plot_data"]]
 
-        plot_data_names <- plotList[["plot_data_names"]]
-
-        maxExpr <- plotList[["maxExpr"]]
-        
-        req(plot_data)
-        
-        dimVec <- plotList[["dimVec"]]
-        maxX = dimVec[2]
-        minX = dimVec[1]
-        maxY = dimVec[4]
-        minY = dimVec[3]
-        
-        
-        
-        #dynamically create the right number of htmlOutput
-
-
-        output$plotsFV <- renderUI({
-
-            plot_output_list <- lapply(1:length(plot_data_names), function(i) {
-                plotname <- paste("plot", i, sep="")
-                plotOutput(ns(plotname))
-            })
-
-            # Plot table for review purposes
-            devMode <- TRUE
-            if (devMode){
-                plot_output_list[[length(plot_data_names) + 1]] <- tableOutput(ns("table1"))
-            }
-
-            # Convert the list to a tagList - this is necessary for the list of items
-            # to display properly.
-            do.call(tagList, plot_output_list)
-
-        })
-        
-        # plotList <- rplotList()
-        
-        # dfTemp <- plotList[["dfTemp"]]
-        
-        if (!(input$colorBy %in% numCols)){
-            dfColourSel <- rColorTable()
-            #dfColourSel <- dfColourSel[order(dfColourSel[[input$colorBy]]), ]
-            cols <- as.vector(dfColourSel[,"dotColor"])
-            names(cols) <- as.vector(dfColourSel[,input$colorBy])
-
-            
-            inInput <- names(input)[names(input) %in% as.vector(dfColourSel[,input$colorBy])]
-            
-            
-            if (length(inInput) > 0){
-              for (k in 1:length(inInput)){
-                dfColourSel[dfColourSel[,input$colorBy] == inInput[k], "dotColor"] <- input[[inInput[[k]]]]
-              }
-              
-            }
-          
-            cols <- as.vector(dfColourSel$dotColor)
-            names(cols) <- as.vector(dfColourSel[,input$colorBy])
-            
-        } else {
-            cols <- NULL
-        }
-
-
-        ## Output table
-        # output$table1 <- renderTable({
-        #     head(plot_data[[1]])
-        # })
-
-        plotResList <- lapply(1:length(plot_data_names), function(i){ 
-            featureViewPlot(
-                df = plot_data[[i]],
-                plot_name = paste0(plot_data_names[i]), 
-                colorBy = input$colorBy,
-                dotsize = input$dotsize,
-                lowColor = input$lowColor, 
-                dotcolor = input$dotcolor,
-                background = input$background,
-                x_axis = input$x_axis,
-                y_axis = input$y_axis,
-                maxX = maxX,
-                minX = minX,
-                maxY = maxY,
-                minY = minY,
-                geneSel = input$gene,
-                maxExpr = maxExpr,
-                showPlotLegend = input$showPlotLegend,
-                colVec = cols
-            ) 
-        })
-        
-    
-    
-        lapply(1:length(plot_data_names), function(i) {
-            ## Create data frame for this plot
-      
-            # Need local so that each item gets its own number. Without it, the value
-            # of i in the renderPlot() will be the same across all instances, because
-            # of when the expression is evaluated.
-            #local({
-            my_i <- i
-            plotname <- paste("plot", my_i, sep="")
-            names(plot_data[[i]])
-          
-            output[[plotname]] <- renderPlot({
+        ## ggplot objects (used by the plot outputs and the PDF download)
+        rPlots <- reactive({
+            plotList <- rplotList()
+            req(plotList[["plot_data"]])
+            dimVec <- plotList[["dimVec"]]
+            cols <- rCols()
+            lapply(seq_along(plotList[["plot_data_names"]]), function(i) {
                 featureViewPlot(
-                    df = plot_data[[i]],
-                    plot_name = paste0(plot_data_names[i]), 
+                    df = plotList[["plot_data"]][[i]],
+                    plot_name = paste0(plotList[["plot_data_names"]][i]),
                     colorBy = input$colorBy,
                     dotsize = input$dotsize,
-                    lowColor = input$lowColor, 
+                    lowColor = input$lowColor,
                     dotcolor = input$dotcolor,
                     background = input$background,
                     x_axis = input$x_axis,
                     y_axis = input$y_axis,
-                    maxX = maxX,
-                    minX = minX,
-                    maxY = maxY,
-                    minY = minY,
+                    maxX = dimVec[2],
+                    minX = dimVec[1],
+                    maxY = dimVec[4],
+                    minY = dimVec[3],
                     geneSel = input$gene,
-                    maxExpr = maxExpr,
+                    maxExpr = plotList[["maxExpr"]],
                     showPlotLegend = input$showPlotLegend,
                     colVec = cols
-                ) 
+                )
             })
-          
-        #})
-    }) # end lapply
+        })
 
+        nPlots <- reactive(length(rplotList()[["plot_data_names"]]))
 
-    ## Create downloads
-    output$plotDLall <- downloadHandler(
-        filename = function() {
-            randomString <- function(n = 5000) {
-                a <- do.call(paste0, replicate(1, sample(LETTERS, n, TRUE), FALSE))
-                paste0(a, sprintf("%04d", sample(9999, n, TRUE)), sample(LETTERS, n, TRUE))
+        output$plotsFV <- renderUI({
+            do.call(tagList, lapply(seq_len(nPlots()), function(i) plotOutput(ns(paste0("plot", i)))))
+        })
+
+        observeEvent(nPlots(), {
+            lapply(seq_len(nPlots()), function(i) {
+                output[[paste0("plot", i)]] <- renderPlot({
+                    p <- rPlots()
+                    req(length(p) >= i)
+                    p[[i]]
+                })
+            })
+        })
+
+        output$plotDLall <- downloadHandler(
+            filename = function() paste0("FeatureViewPlot.", format(Sys.time(), "%Y%m%d_%H%M%S"), ".pdf"),
+            content = function(file) {
+                grDevices::pdf(file)
+                on.exit(grDevices::dev.off())
+                for (p in rPlots()) print(p)
             }
-            paste0("FeatureViewPlot.",randomString(1),".pdf")
-        },
-        content = function(file) {
-            pdf(file)
-            lapply(plotResList, print)
-            dev.off()
-        }
-    )
-        
-    }) # end observe
-    
-    ## Done create dynamic plots       ##
-    #####################################
-    
-   
- 
-  })
+        )
+
+        ## current colours in the format of parameters/colorParameters.txt
+        output$downloadData <- downloadHandler(
+            filename = function() paste0("colorParameters.", input$colorBy, ".txt"),
+            content = function(file) {
+                cols <- rCols()
+                if (is.null(cols)) cols <- character(0)
+                df <- data.frame(menuName = rep(input$colorBy, length(cols)), colOption = names(cols),
+                                 colOptionName = gsub("_", " ", names(cols)), colSel = unname(cols),
+                                 displayOrder = seq_along(cols), stringsAsFactors = FALSE)
+                utils::write.table(df, file, sep = "\t", row.names = FALSE)
+            }
+        )
+    })
 }
-    
+
 ## To be copied in the UI
 # mod_scFeatureView_ui("scFeatureView_1")
-    
+
 ## To be copied in the server
 # mod_scFeatureView_server("scFeatureView_1")

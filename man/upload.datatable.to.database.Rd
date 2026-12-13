@@ -2,19 +2,20 @@
 % Please edit documentation in R/database.functions.R
 \name{upload.datatable.to.database}
 \alias{upload.datatable.to.database}
-\title{upload.datatable.to.database}
+\title{Upload a data frame to a SQLite or MySQL/MariaDB table (legacy)}
 \usage{
 upload.datatable.to.database(
   host = NULL,
+  port = 6008,
   user = NULL,
   password = NULL,
   prim.data.db = "project.database",
   dbTableName = "rnaseqdbTableName",
   df.data = "df.data.to.upload",
- 
-    db.col.parameter.list = list(`VARCHAR(255) CHARACTER SET latin1 COLLATE latin1_swedish_ci`
-    = c("gene_description"), `VARCHAR(50) CHARACTER SET latin1 COLLATE latin1_swedish_ci`
-    = c("ENSG", "ENSMUSG", "hgnc_symbol", "mgi_symbol", "uniprot", "entrezgene",
+  db.col.parameter.list =
+    list(`VARCHAR(255) CHARACTER SET latin1 COLLATE latin1_swedish_ci` =
+    c("gene_description"), `VARCHAR(50) CHARACTER SET latin1 COLLATE latin1_swedish_ci` =
+    c("ENSG", "ENSMUSG", "hgnc_symbol", "mgi_symbol", "uniprot", "entrezgene",
     "display_ptm", "^sequence_window", "p_site_env", "for_GSEA_gene_chip",
     "associated_gene_name", "gene_type"),
     `VARCHAR(1) CHARACTER SET latin1 COLLATE latin1_swedish_ci` = c("ppos", "amino_acid",
@@ -36,36 +37,45 @@ upload.datatable.to.database(
 )
 }
 \arguments{
-\item{host}{URL or IP address of the database server. NULL if mode is SQLite}
+\item{host, port, user, password}{MySQL/MariaDB connection (ignored for SQLite).}
 
-\item{user}{database user name. Needs privileges for INSERT, DELETE, DROP and SELECT}
+\item{prim.data.db}{Database name (MySQL) or SQLite file path.}
 
-\item{password}{database password}
+\item{dbTableName}{Table name.}
 
-\item{prim.data.db}{primary database name}
+\item{df.data}{Data frame to upload.}
 
-\item{dbTableName}{Name of the database table to upload}
+\item{db.col.parameter.list}{Named list: names are MySQL column type
+definitions, values are regular expressions of the columns that get that
+type (see \code{\link[=inferDBcategories]{inferDBcategories()}}).}
 
-\item{df.data}{data.frame to upload to the database}
+\item{increment}{Rows per chunk.}
 
-\item{db.col.parameter.list}{This list specifies the category for a database column. This ideally is filled using the function inferDbColumns(dbTableName)}
+\item{new.table}{If \code{TRUE}, an existing table is replaced.}
 
-\item{increment}{= 5000,}
+\item{first.row.name.index}{Start value of the \code{row_names} column.}
 
-\item{new.table}{= FALSE,}
+\item{startOnlyWithConnectionCount1}{Wait until no other connections of the
+user are open (MySQL only).}
 
-\item{first.row.name.index}{= 1,}
+\item{cols2Index}{Columns to index.}
 
-\item{startOnlyWithConnectionCount1}{= FALSE,}
+\item{indexName}{Optional index names.}
 
-\item{cols2Index}{= NULL,}
+\item{mode}{\code{"MySQL"} or \code{"SQLite"}.}
 
-\item{mode}{= "MySQL"}
+\item{addRowNamesColumn}{Add a \code{row_names} column.}
+}
+\value{
+Called for its side effect (the table is written); returns \code{NULL}
+invisibly.
 }
 \description{
-mode options: SQLite, MySQL
+Writes \code{df.data} in chunks of \code{increment} rows into \code{dbTableName}, sets the
+MySQL column types given in \code{db.col.parameter.list} and creates indices.
+Kept for scripts written for earlier versions; the viewer builder now uses
+a faster single-transaction / \verb{LOAD DATA} writer (see \code{\link[=buildViewerApp]{buildViewerApp()}}).
 }
-\keyword{Database}
-\keyword{MySQL}
-\keyword{SQLite}
-\keyword{Upload}
+\seealso{
+\code{\link[=buildViewerApp]{buildViewerApp()}}, \code{\link[=inferDBcategories]{inferDBcategories()}}
+}

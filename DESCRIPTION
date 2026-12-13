@@ -1,39 +1,51 @@
 Package: biologicViewerSC
-Title: PKG_TITLE
-Version: 0.0.1.0
-Authors@R: person('Stefan', 'Boeing', email = 'stefan.boeing@yahoo.com', role = c('cre', 'aut'))
-Description: PKG_DESC.
+Title: Interactive Shiny Viewers for Single-Cell RNA-Seq Data from Seurat Objects
+Version: 0.2.0
+Authors@R: person("Stefan", "Boeing", email = "stefan.boeing@crick.ac.uk", role = c("cre", "aut"))
+Description: Creates an interactive 'shiny' viewer app (built with the 'golem'
+    framework) for a single-cell RNA-seq dataset stored in a 'Seurat' object
+    (Seurat v3, v4 or v5). Expression values, cell meta data and embeddings
+    are written either into a self-contained 'SQLite' file inside the app
+    folder or into a 'MySQL'/'MariaDB' database. The app shows feature plots,
+    violin, ridge and density plots, split and coloured by any meta data
+    column, with PDF export and bookmarkable states.
 License: MIT + file LICENSE
-Imports: 
-    config,
-    golem,
-    htmltools,
-    pkgload,
-    shiny,
-    thinkr,
-    DBI,
-    RMySQL,
-    ggplot2,
-    DT,
+URL: https://github.com/decusInLabore/biologicViewerSC
+BugReports: https://github.com/decusInLabore/biologicViewerSC/issues
+Depends:
+    R (>= 4.1.0)
+Imports:
     colourpicker,
-    RSQLite,
-    Seurat,
-    scales,
-    officer,
-    dplyr,
+    config,
     cowplot,
-    tidyr,
-    tibble,
+    data.table,
+    DBI,
+    dplyr,
+    DT,
+    ggplot2,
+    ggridges,
+    golem,
+    grDevices,
+    htmltools,
+    markdown,
+    Matrix,
     methods,
-    purrr
-Encoding: UTF-8
-LazyData: true
-RoxygenNote: 7.2.0
-Suggests: 
-    rmarkdown,
+    officer,
+    pkgload,
+    RMySQL,
+    RSQLite,
+    scales,
+    Seurat,
+    SeuratObject (>= 5.0.0),
+    shiny,
+    stats,
+    utils
+Suggests:
     knitr,
+    rmarkdown,
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
 VignetteBuilder: knitr
-Depends: 
-    R (>= 2.10)
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.3

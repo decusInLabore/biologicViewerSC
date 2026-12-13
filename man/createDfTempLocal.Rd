@@ -2,15 +2,23 @@
 % Please edit documentation in R/presentation.functions.R
 \name{createDfTempLocal}
 \alias{createDfTempLocal}
-\title{createDfTempLocal}
+\title{Combine cell table and expression values for report figures}
 \usage{
 createDfTempLocal(dfMeta, dfExpr, input, dfColorTable = NULL)
 }
 \arguments{
-\item{dfMeta}{A Metadata table}
+\item{dfMeta}{Cell table from \code{\link[=createDfCoordLocal]{createDfCoordLocal()}}.}
 
-\item{dfExpr}{A color table}
+\item{dfExpr}{Expression values from \code{\link[=createDfExprSelReport]{createDfExprSelReport()}}.}
+
+\item{input}{Input list from \code{\link[=createInputListFromLink]{createInputListFromLink()}}.}
+
+\item{dfColorTable}{Colour table from \code{\link[=dfColorTableReport]{dfColorTableReport()}}.}
+}
+\value{
+List with \code{dfTemp} (all cells), \code{plot_data} (one data frame per
+panel), \code{plot_data_names}, \code{dimVec} (axis limits) and \code{maxExpr}.
 }
 \description{
-createDfTempLocal
+Combine cell table and expression values for report figures
 }
