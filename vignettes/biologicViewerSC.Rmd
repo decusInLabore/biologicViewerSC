@@ -48,7 +48,7 @@ x-axis and expression on the y-axis gives violin plots; "Histogram",
 
 ```{r install, eval = FALSE}
 install.packages("remotes")
-remotes::install_github("decusInLabore/biologicViewerSC")
+remotes::install_github("decusInLabore/biologicViewerSC", build_vignettes = TRUE)
 ```
 
 Building an app needs R >= 4.1 and SeuratObject >= 5.0 (Seurat 5). Objects

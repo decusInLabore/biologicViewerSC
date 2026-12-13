@@ -23,7 +23,9 @@ Example: PBMC IFN-beta stimulation (ifnb, 13,999 cells), built with this package
 
 ```r
 install.packages("remotes")
-remotes::install_github("decusInLabore/biologicViewerSC")
+remotes::install_github("decusInLabore/biologicViewerSC", build_vignettes = TRUE)
+## development branch (until it is merged into main):
+## remotes::install_github("decusInLabore/biologicViewerSC", ref = "optim_2026_12", build_vignettes = TRUE)
 ```
 
 This installs everything needed to build an app *and* to run it locally
@@ -93,8 +95,10 @@ The step-by-step guide (preparing the object, colours, deployment, both
 database versions, AnnData input, troubleshooting) is in the vignette:
 
 ```r
-vignette("biologicViewerSC")
+vignette("biologicViewerSC")   # needs build_vignettes = TRUE at installation
 ```
+
+or read the source on GitHub: [vignettes/biologicViewerSC.Rmd](vignettes/biologicViewerSC.Rmd).
 
 ## Which Seurat versions?
 
